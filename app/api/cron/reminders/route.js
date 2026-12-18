@@ -6,8 +6,11 @@ import { generateDailyNudge, generateMealFact } from "@/lib/gemini";
 import {
   pickMissing, buildReminderBody, buildMorningBody, buildLunchBody, buildNightBody,
   pickFallbackNudge, pickMealFactFallback, sumReminderResults, buildLimitWarningClause,
-  WEIGHT_NUDGE_TEXT,
+  WEIGHT_NUDGE_TEXT, buildCareerClause,
 } from "@/lib/reminderLogic";
+import { needsKickReminder } from "@/lib/kicks";
+import { effectiveMode, resolveMenu } from "@/lib/family";
+import { nutritionContextFor, ageInYears } from "@/lib/akg";
 import { todayISOInTimeZone, ALL_TRACKED_NUTRIENTS, groupLimitTotalsByUser, mergeUserTotals, exceededGoalLabels, resolveEffectiveGoals } from "@/lib/nutrition";
 import { computeGestationalAge, trimesterForWeeks, addDays } from "@/lib/pregnancy";
 
@@ -25,7 +28,9 @@ const MEAL_FACT_HISTORY_WINDOW_DAYS = 6;
 
 // The one scheduled sender behind all 4 daily slots (see vercel.json):
 //   07:00 WIB morning (unconditional), 12:00 WIB lunch (unconditional),
-//   19:00 WIB dinner (only if meal and/or vitamin isn't logged yet today),
+//   19:00 WIB dinner (only if meal and/or vitamin isn't logged yet today,
+//     a daily limit is exceeded, or -- mom, prenatal, week 28+ -- no kick
+//     counter session yet today),
 //   21:30 WIB night (unconditional).
 // One shared route dispatched by `?kind=` instead of 4 near-duplicate files
 // -- only "what content does this slot send" differs; fetching
@@ -79,11 +84,22 @@ export async function GET(request) {
     subscriptionsByUser.get(row.user_id).push(row);
   });
 
-  const { data: profileRows } = await supabase
-    .from("profiles")
-    .select("user_id, hpht, name")
-    .in("user_id", userIds);
+  const [{ data: profileRows }, { data: membershipRows }] = await Promise.all([
+    supabase.from("profiles")
+      .select("user_id, hpht, name, nutrition_mode, birth_date, sex, lactation_start, menu_prefs")
+      .in("user_id", userIds),
+    supabase.from("family_members").select("user_id, role").in("user_id", userIds),
+  ]);
   const profileByUser = new Map((profileRows || []).map((p) => [p.user_id, p]));
+  const roleByUser = new Map((membershipRows || []).map((m) => [m.user_id, m.role]));
+  // Family modes: each member's nutrition mode decides the reminder content
+  // (prenatal = exactly the original texts; breastfeeding / regular get
+  // their own nudges + facts). Dad and kid are always regular.
+  const modeForUser = (userId) => effectiveMode(roleByUser.get(userId) || null, profileByUser.get(userId)?.nutrition_mode);
+  const isChildUser = (userId) => {
+    const age = ageInYears(profileByUser.get(userId)?.birth_date || null, today);
+    return age != null ? age < 18 : roleByUser.get(userId) === "kid";
+  };
 
   // Per-user nutrient goal overrides (see lib/nutrition.js's
   // resolveEffectiveGoals) -- only the dinner slot's exceeded-limit check
@@ -106,7 +122,19 @@ export async function GET(request) {
   // -- lets the dinner slot warn independently of the missing-meal/vitamin
   // check below (a user who logged everything can still be over a limit).
   let limitTotalsByUser = {};
+  // Who has a vitamin catalog at all -- a member who never added a vitamin
+  // (most dads/kids) shouldn't be told "belum minum vitamin" every night.
+  let usersWithVitamins = new Set();
+  // Who already started a kick counter session today (mom, prenatal mode)
+  // -- the dinner push reminds the rest from week 28 (lib/kicks.js).
+  let kickedUserIds = new Set();
   if (kind === "dinner") {
+    const [{ data: vitaminOwners }, { data: kickRows }] = await Promise.all([
+      supabase.from("vitamins").select("user_id").in("user_id", userIds),
+      supabase.from("kick_sessions").select("user_id").eq("date", today).in("user_id", userIds),
+    ]);
+    usersWithVitamins = distinctUserIds(vitaminOwners);
+    kickedUserIds = distinctUserIds(kickRows);
     // ALL_TRACKED_NUTRIENTS, not just the fixed 5 LIMIT_ORDER columns --
     // which of these count as a "limit" is per-user now (resolveEffectiveGoals),
     // so every tracked column needs summing; exceededGoalLabels below decides
@@ -149,7 +177,14 @@ export async function GET(request) {
   // "only query what a slot's content needs" discipline as the dinner-only
   // block above, so the other 3 slots pay nothing extra.
   let weighedUserIds = new Set();
+  // Morning also announces new Career radar items the 06:30 WIB search
+  // (app/api/cron/career/route.js) found today -- for members who use it.
+  const newCareerByUser = new Map();
   if (kind === "morning") {
+    const { data: careerRows } = await supabase
+      .from("career_opportunities").select("user_id")
+      .eq("found", today).eq("status", "new").eq("source", "cron").in("user_id", userIds);
+    (careerRows || []).forEach((r) => newCareerByUser.set(r.user_id, (newCareerByUser.get(r.user_id) || 0) + 1));
     const { data: weightRows } = await supabase
       .from("weight_logs")
       .select("user_id")
@@ -168,7 +203,12 @@ export async function GET(request) {
   // nudge -- computed twice rather than threaded through as a precomputed
   // map, since both are cheap/pure/no-I/O and this keeps that loop's
   // existing per-kind logic otherwise unchanged.
+  //
+  // Non-prenatal members get their own buckets ("lactation" / "regular") --
+  // a dad shouldn't get a pregnancy fact.
   function bucketKeyForUser(userId) {
+    const mode = modeForUser(userId);
+    if (mode !== "prenatal") return mode;
     const profile = profileByUser.get(userId);
     const ga = profile?.hpht ? computeGestationalAge(profile.hpht, today) : null;
     const trimester = ga ? trimesterForWeeks(ga.weeks) : null;
@@ -179,11 +219,13 @@ export async function GET(request) {
   if (kind === "lunch") {
     const distinctBuckets = [...new Set(userIds.map(bucketKeyForUser))];
     await Promise.all(distinctBuckets.map(async (bucketKey) => {
-      const trimester = bucketKey === "unknown" ? null : bucketKey;
+      const mode = bucketKey === "lactation" || bucketKey === "regular" ? bucketKey : "prenatal";
+      const trimester = mode !== "prenatal" || bucketKey === "unknown" ? null : bucketKey;
       const historyQuery = supabase
         .from("meal_fact_history")
         .select("fact")
         .eq("kind", "lunch")
+        .eq("mode", mode)
         .gte("created_at", addDays(today, -MEAL_FACT_HISTORY_WINDOW_DAYS));
       // Schema not applied yet (see the improver plan's manual-deploy note)
       // -> this errors, `recentRows` stays undefined, avoidFacts degrades to
@@ -196,19 +238,19 @@ export async function GET(request) {
 
       let fact;
       try {
-        fact = await generateMealFact({ trimester, avoidFacts });
+        fact = await generateMealFact({ trimester, avoidFacts, mode });
         // Best-effort dedup only (per the approved plan): Gemini ignoring
         // the avoid-list isn't retried, just logged for visibility.
         if (avoidFacts.includes(fact)) {
           console.warn(`cron/reminders lunch fun fact repeated recent history for bucket=${bucketKey}: "${fact}"`);
         }
-        await supabase.from("meal_fact_history").insert({ kind: "lunch", trimester, fact });
+        await supabase.from("meal_fact_history").insert({ kind: "lunch", trimester, fact, mode });
       } catch {
         // Per-bucket, per-run seed (not per-user) -- an outage still shows
         // the same fallback line to everyone sharing this bucket today.
         // Not written to meal_fact_history: it's static-bank text Gemini
         // never actually said, and would pollute future avoid-lists.
-        fact = pickMealFactFallback(`${today}:${bucketKey}`);
+        fact = pickMealFactFallback(`${today}:${bucketKey}`, mode);
       }
       mealFactByBucket.set(bucketKey, fact);
     }));
@@ -225,34 +267,49 @@ export async function GET(request) {
   const userResults = await Promise.all(userIds.map(async (userId) => {
     const profile = profileByUser.get(userId);
     const name = profile?.name || null;
-    const ga = profile?.hpht ? computeGestationalAge(profile.hpht, today) : null;
+    const mode = modeForUser(userId);
+    const role = roleByUser.get(userId) || null;
+    const ga = mode === "prenatal" && profile?.hpht ? computeGestationalAge(profile.hpht, today) : null;
     const trimester = ga ? trimesterForWeeks(ga.weeks) : null;
     const weeks = ga ? ga.weeks : null;
+    const nudgeArgs = { trimester, weeks, mode, isChild: isChildUser(userId) };
 
     let body;
     if (kind === "dinner") {
-      const { missingMeal, missingVitamin } = pickMissing(mealUserIds, vitaminUserIds, userId);
+      const missing = pickMissing(mealUserIds, vitaminUserIds, userId);
+      const missingMeal = missing.missingMeal;
+      const missingVitamin = missing.missingVitamin && usersWithVitamins.has(userId);
       // trimester can be null (no profiles.hpht set) -- same "t1" fallback
       // convention as lib/pregnancy.js's trimesterForDate uses everywhere else.
-      const userEffectiveGoals = resolveEffectiveGoals(goalsByUser.get(userId) || [], trimester || "t1");
+      // Non-prenatal members fall back to their AKG 2019 defaults instead.
+      const goalCtx = mode === "prenatal"
+        ? trimester || "t1"
+        : nutritionContextFor({ ...(profile || {}), nutrition_mode: mode }, role, today);
+      const userEffectiveGoals = resolveEffectiveGoals(goalsByUser.get(userId) || [], goalCtx);
       const exceededLabels = exceededGoalLabels(limitTotalsByUser[userId] || {}, userEffectiveGoals);
       // Both already logged AND no daily limit exceeded -- nothing to nudge
       // about. A user who logged everything but went over a limit still
       // gets a heads-up (the `exceededLabels.length === 0` clause is new).
-      if (!missingMeal && !missingVitamin && exceededLabels.length === 0) return { sent: 0, pruned: 0, skipped: 1 };
+      const missingKick = needsKickReminder({ mode, weeks, countedToday: kickedUserIds.has(userId) });
+      if (!missingMeal && !missingVitamin && !missingKick && exceededLabels.length === 0) return { sent: 0, pruned: 0, skipped: 1 };
       let nudge;
-      try { nudge = await generateDailyNudge({ trimester, weeks }); }
-      catch { nudge = pickFallbackNudge(`${userId}:${today}:dinner`); }
-      body = buildReminderBody({ missingMeal, missingVitamin, nudge, name, limitWarning: buildLimitWarningClause(exceededLabels) });
+      try { nudge = await generateDailyNudge(nudgeArgs); }
+      catch { nudge = pickFallbackNudge(`${userId}:${today}:dinner`, mode); }
+      body = buildReminderBody({ missingMeal, missingVitamin, missingKick, nudge, name, limitWarning: buildLimitWarningClause(exceededLabels) });
     } else if (kind === "morning" || kind === "night") {
       let nudge;
-      try { nudge = await generateDailyNudge({ trimester, weeks }); }
-      catch { nudge = pickFallbackNudge(`${userId}:${today}:${kind}`); }
+      try { nudge = await generateDailyNudge(nudgeArgs); }
+      catch { nudge = pickFallbackNudge(`${userId}:${today}:${kind}`, mode); }
+      const careerEnabled = !!role && resolveMenu(role, profile?.menu_prefs).some((m) => m.key === "career");
       body = kind === "morning"
-        ? buildMorningBody({ name, nudge, weightNudge: weighedUserIds.has(userId) ? "" : WEIGHT_NUDGE_TEXT })
+        ? buildMorningBody({
+          name, nudge,
+          weightNudge: weighedUserIds.has(userId) ? "" : WEIGHT_NUDGE_TEXT,
+          careerClause: careerEnabled ? buildCareerClause(newCareerByUser.get(userId) || 0) : "",
+        })
         : buildNightBody({ name, nudge });
     } else { // lunch -- shared per trimester bucket, see mealFactByBucket above
-      body = buildLunchBody({ name, mealFact: mealFactByBucket.get(trimester || "unknown") });
+      body = buildLunchBody({ name, mealFact: mealFactByBucket.get(bucketKeyForUser(userId)) });
     }
 
     const payload = { title: TITLES[kind], body, url: "/dashboard" };

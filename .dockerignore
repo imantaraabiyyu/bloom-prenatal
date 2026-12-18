@@ -1,0 +1,9 @@
+node_modules
+.next
+.git
+.env
+.env*.local
+.env.docker
+supabase/.temp
+supabase/.branches
+**/.DS_Store

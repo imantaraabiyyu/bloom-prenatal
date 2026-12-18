@@ -3,12 +3,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { getSupabaseClient } from "@/lib/supabaseClient";
+import AppNav from "@/components/AppNav";
+import { useMember } from "@/lib/useMember";
 import ConfirmButton from "@/components/ConfirmButton";
 import HelpTip from "@/components/HelpTip";
-import {
-  Home, NotebookText, MessageCircle, User, ImagePlus, Video, Mic, Square,
-  FileText, X, Check, Sprout, Pencil, AlertTriangle,
-} from "lucide-react";
+import { ImagePlus, Video, Mic, Square, FileText, X, Check, Sprout, Pencil, AlertTriangle } from "lucide-react";
 import { todayISO } from "@/lib/nutrition";
 import { computeGestationalAge, trimesterForWeeks } from "@/lib/pregnancy";
 import {
@@ -30,9 +29,14 @@ const TRIMESTER_LABEL = { t1: "Trimester 1", t2: "Trimester 2", t3: "Trimester 3
 // entry predates it -- computeGestationalAge already returns null for
 // both cases, so there's nothing to invent here; the caller just doesn't
 // render a label rather than guessing.
+//
+// Also null past week 42: once Mom has had the baby and switched mode, her
+// new entries shouldn't read "Minggu ke-55", while entries written during
+// the pregnancy keep their label. Dad/kid never have an HPHT.
+const MAX_LABEL_WEEKS = 42;
 function weekTrimesterLabel(hpht, entryDate) {
   const ga = computeGestationalAge(hpht, entryDate);
-  if (!ga) return null;
+  if (!ga || ga.weeks > MAX_LABEL_WEEKS) return null;
   return `Minggu ke-${ga.weeks} · ${TRIMESTER_LABEL[trimesterForWeeks(ga.weeks)]}`;
 }
 
@@ -52,6 +56,7 @@ function sortEntries(a, b) {
 
 export default function JournalPage() {
   const router = useRouter();
+  const member = useMember();
   const supabase = useMemo(() => {
     try { return getSupabaseClient(); } catch (e) { return null; }
   }, []);
@@ -328,7 +333,7 @@ export default function JournalPage() {
       const res = await fetch("/api/journal/transcribe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ audio: { base64, mimeType: voice.mimeType } }),
+        body: JSON.stringify({ audio: { base64, mimeType: voice.mimeType }, mode: member.mode || "prenatal" }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -687,22 +692,12 @@ export default function JournalPage() {
 
   return (
     <div className="wrap">
-      <div className="topbar">
-        <div className="topbar-left">
-          <div className="avatar">{(user?.email || "?").charAt(0).toUpperCase()}</div>
-          <span className="user-name">{user?.email}</span>
-        </div>
-        <div className="topbar-nav">
-          <Link href="/dashboard" className="nav-link"><Home size={19} /><span>Dashboard</span></Link>
-          <Link href="/dashboard/journal" className="nav-link active"><NotebookText size={19} /><span>Jurnal</span></Link>
-          <Link href="/dashboard/chat" className="nav-link"><MessageCircle size={19} /><span>Chat</span></Link>
-          <Link href="/dashboard/profile" className="nav-link"><User size={19} /><span>Profil</span></Link>
-        </div>
-        <button className="btn-ghost" onClick={handleLogout}>Keluar</button>
-      </div>
+      <AppNav member={member} onLogout={handleLogout} />
 
       <div className="bloom-header">
-        <p className="bloom-eyebrow">Jurnal · kehamilan</p>
+        <p className="bloom-eyebrow">
+          Jurnal · {member.mode === "prenatal" ? "kehamilan" : member.mode === "lactation" ? "menyusui" : "harian"}
+        </p>
         <h1 className="bloom-title">Jurnal</h1>
         <p className="bloom-sub">
           Catat perasaan, gejala, atau momen kecil hari ini — bisa lewat teks, foto, video, atau

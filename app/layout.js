@@ -2,8 +2,8 @@ import "./globals.css";
 import ServiceWorkerRegister from "@/components/ServiceWorkerRegister";
 
 export const metadata = {
-  title: "Bloom — Pelacak Gizi Kehamilan",
-  description: "Catat menu harian dan vitamin kehamilan, lihat apakah kebutuhan gizi harian sudah tercukupi.",
+  title: "Bloom — Tumbuh Bersama Keluarga",
+  description: "Pelacak gizi untuk seluruh keluarga (termasuk mode kehamilan & menyusui), jurnal, dan Career radar.",
   manifest: "/manifest.json",
   appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "Bloom" },
 };

@@ -3,18 +3,24 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { getSupabaseClient } from "@/lib/supabaseClient";
+import AppNav from "@/components/AppNav";
+import { useMember } from "@/lib/useMember";
 import ConfirmButton from "@/components/ConfirmButton";
-import { classifyChatError, buildBubbleCopyText } from "@/lib/chatErrors";
+import { classifyChatError } from "@/lib/chatErrors";
+import {
+  parseRichText, stripMarkdown, nutrientChips, plainAnalysisText, formatNumberID,
+  withDaySeparators, formatMsgTime, chatSuggestions,
+} from "@/lib/chatFormat";
+import { ageInYears } from "@/lib/akg";
 import {
   ALL_TRACKED_NUTRIENTS, ALL_TRACKED_META,
   todayISO, vitaminItemToRow, buildExtraNutrientsMap,
 } from "@/lib/nutrition";
 import {
-  Home, NotebookText, MessageCircle, User, X, Check, Paperclip,
-  Camera, Images, AlertTriangle, History, Plus,
-  Image as ImageIcon, // aliased -- this file's resizeImageForChat uses the
+  X, Check, Paperclip, Camera, Images, AlertTriangle, Plus, Image as ImageIcon, // aliased -- this file's resizeImageForChat uses the
                        // real global `new Image()`, which a same-named
-                       // import would shadow and silently break
+                       // import would shadow and silently break,
+  Copy, MoreVertical, PanelLeft, SquarePen, SendHorizontal, Sprout, ArrowDown, UtensilsCrossed, Pill, Info, Trash2,
 } from "lucide-react";
 
 // Downscales a photo client-side before it ever leaves the browser — phone
@@ -81,10 +87,41 @@ function formatVitaminAnalysisText(result) {
 // per-item qualitative judgment call. `kurangi_dulu` still renders amber, not
 // red, per the explicit "keep a bad verdict soft" requirement.
 const VERDICT_BADGES = {
-  aman: { label: "✅ Aman dikonsumsi", className: "verdict-badge verdict-safe" },
-  waspada: { label: "🤔 Boleh, tapi dibatasi", className: "verdict-badge verdict-caution" },
-  kurangi_dulu: { label: "🍃 Porsinya dikurangi dulu ya", className: "verdict-badge verdict-caution" },
+  aman: { label: "✅ Aman dikonsumsi", className: "verdict-pill verdict-safe" },
+  waspada: { label: "🤔 Boleh, tapi dibatasi", className: "verdict-pill verdict-caution" },
+  kurangi_dulu: { label: "🍃 Porsinya dikurangi dulu ya", className: "verdict-pill verdict-caution" },
 };
+
+// AI replies: lib/chatFormat.js's safe markdown subset rendered as React
+// elements (never injected HTML).
+function RichText({ text }) {
+  const spans = (list) => list.map((sp, i) => {
+    if (sp.bold) return <strong key={i}>{sp.text}</strong>;
+    if (sp.italic) return <em key={i}>{sp.text}</em>;
+    return <span key={i}>{sp.text}</span>;
+  });
+  return (
+    <div className="rich-text">
+      {parseRichText(text).map((b, i) => {
+        if (b.type === "ul") return <ul key={i}>{b.items.map((it, j) => <li key={j}>{spans(it)}</li>)}</ul>;
+        if (b.type === "ol") return <ol key={i}>{b.items.map((it, j) => <li key={j}>{spans(it)}</li>)}</ol>;
+        return <p key={i}>{b.lines.map((ln, j) => <span key={j}>{j > 0 && <br />}{spans(ln)}</span>)}</p>;
+      })}
+    </div>
+  );
+}
+
+function NutrientChips({ item }) {
+  const chips = nutrientChips(item);
+  if (!chips.length) return null;
+  return (
+    <ul className="nutri-chips">
+      {chips.map((c) => (
+        <li key={c.key} className={c.limit ? "limit" : ""}><span>{c.label}</span><b>{c.value}{c.unit ? ` ${c.unit}` : ""}</b></li>
+      ))}
+    </ul>
+  );
+}
 
 // One entry per past turn, used as Gemini's conversation context — never
 // includes past photos (those aren't stored, see chat_messages in
@@ -125,6 +162,7 @@ async function copyToClipboard(text) {
 
 export default function ChatPage() {
   const router = useRouter();
+  const member = useMember();
   const supabase = useMemo(() => {
     try { return getSupabaseClient(); } catch (e) { return null; }
   }, []);
@@ -140,16 +178,26 @@ export default function ChatPage() {
   const [sending, setSending] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false); // tap-to-toggle on mobile; CSS :hover also reveals it on desktop
-  const [copiedId, setCopiedId] = useState(null); // bubble id showing the "Tersalin ✓" label
-  const threadEndRef = useRef(null);
+  const [copiedId, setCopiedId] = useState(null); // message whose copy icon shows a check
+  const [toast, setToast] = useState(null); // "✓ Tersalin" pop-up (a key, so it re-animates)
+  const [menuOpen, setMenuOpen] = useState(false); // the chat bar's ⋯ menu
+  const [showJump, setShowJump] = useState(false); // "↓" button when scrolled up
+  const [coarsePointer, setCoarsePointer] = useState(false); // touch screen: Enter = newline
+  const threadRef = useRef(null);
+  const nearBottomRef = useRef(true);
+  const forceScrollRef = useRef(true);
   const attachMenuRef = useRef(null);
+  const menuRef = useRef(null);
+  const textareaRef = useRef(null);
+  const photoInputRef = useRef(null);
+  const toastTimer = useRef(null);
 
   // One raw chat_messages row -> the shape local state uses — shared by the
   // initial session load and every subsequent session switch.
   function rowToMessage(r) {
     return {
       id: r.id, role: r.role, text: r.text, hadImage: r.had_image,
-      analysis: r.analysis, savedMealId: r.saved_meal_id,
+      analysis: r.analysis, savedMealId: r.saved_meal_id, createdAt: r.created_at,
     };
   }
 
@@ -165,6 +213,7 @@ export default function ChatPage() {
       .select("*")
       .eq("session_id", sessionId)
       .order("created_at", { ascending: true });
+    forceScrollRef.current = true;
     setMessages((rows || []).map(rowToMessage));
   }
 
@@ -201,9 +250,70 @@ export default function ChatPage() {
     })();
   }, [supabase, router]);
 
+  // Follow new messages only when already near the bottom (or right after
+  // sending / opening a session) — reading older messages isn't yanked away.
   useEffect(() => {
-    threadEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+    const el = threadRef.current;
+    if (!el) return;
+    if (forceScrollRef.current || nearBottomRef.current) {
+      el.scrollTo({ top: el.scrollHeight, behavior: forceScrollRef.current ? "auto" : "smooth" });
+      forceScrollRef.current = false;
+      nearBottomRef.current = true;
+      setShowJump(false);
+    }
+  }, [messages, loading]);
+
+  function handleThreadScroll() {
+    const el = threadRef.current;
+    if (!el) return;
+    const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    nearBottomRef.current = near;
+    setShowJump(!near);
+  }
+
+  function jumpToLatest() {
+    const el = threadRef.current;
+    el?.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }
+
+  useEffect(() => {
+    setCoarsePointer(!!window.matchMedia?.("(pointer: coarse)").matches);
+    return () => clearTimeout(toastTimer.current);
+  }, []);
+
+  // Composer grows with its text, up to ~5 lines.
+  useEffect(() => {
+    const ta = textareaRef.current;
+    if (!ta) return;
+    ta.style.height = "auto";
+    ta.style.height = `${Math.min(ta.scrollHeight, 140)}px`;
+  }, [input]);
+
+  // Escape closes the ⋯ menu, the attach menu and the sessions drawer.
+  useEffect(() => {
+    function onKey(e) {
+      if (e.key !== "Escape") return;
+      setMenuOpen(false);
+      setAttachMenuOpen(false);
+      setSessionDrawerOpen(false);
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+
+  // ⋯ menu closes on an outside tap/click.
+  useEffect(() => {
+    if (!menuOpen) return;
+    function handleOutside(e) {
+      if (menuRef.current && !menuRef.current.contains(e.target)) setMenuOpen(false);
+    }
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("touchstart", handleOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("touchstart", handleOutside);
+    };
+  }, [menuOpen]);
 
   // Closes the attach menu on an outside tap/click — needed since on mobile
   // it's opened by tapping (no hover state to rely on for dismissing it).
@@ -264,7 +374,7 @@ export default function ChatPage() {
     }
     setMessages((prev) => [...prev, {
       id: data.id, role: data.role, text: data.text, hadImage: data.had_image,
-      analysis: data.analysis, savedMealId: data.saved_meal_id, ...extraLocal,
+      analysis: data.analysis, savedMealId: data.saved_meal_id, createdAt: data.created_at, ...extraLocal,
     }]);
     return data;
   }
@@ -296,20 +406,20 @@ export default function ChatPage() {
     }]);
   }
 
-  // Tap-to-copy: ignores taps on buttons/links inside the bubble and taps
-  // that finish a text selection (so long-press/drag selecting still works).
-  async function handleBubbleClick(e, id, copyText) {
-    if (!copyText) return;
-    if (e.target.closest("button, a, input, label")) return;
-    if (window.getSelection?.()?.toString()) return;
-    if (await copyToClipboard(copyText)) {
+  // Copy icon under a message → clipboard + a short "✓ Tersalin" pop-up.
+  async function copyMessage(id, text) {
+    if (!text) return;
+    if (await copyToClipboard(text)) {
       setCopiedId(id);
-      setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1500);
+      setToast(Date.now());
+      clearTimeout(toastTimer.current);
+      toastTimer.current = setTimeout(() => { setToast(null); setCopiedId(null); }, 1600);
     }
   }
 
-  async function handleSend() {
-    const text = input.trim();
+  // `overrideText`: a suggestion chip's text, sent without touching the box.
+  async function handleSend(overrideText) {
+    const text = (typeof overrideText === "string" ? overrideText : input).trim();
     if (!text && !pendingImage) return;
 
     // Context for Gemini is everything BEFORE this turn — captured now,
@@ -322,6 +432,7 @@ export default function ChatPage() {
     const imageUrl = pendingImage?.url;
     const file = pendingImage?.file;
     const hadImage = !!pendingImage;
+    forceScrollRef.current = true;
     const savedUserMsg = await saveMessage({ role: "user", text: text || null, had_image: hadImage }, hadImage ? { imageUrl } : {});
     if (savedUserMsg) touchSession(activeSessionId, { text, hadImage });
     setInput("");
@@ -540,251 +651,315 @@ export default function ChatPage() {
 
   if (loading) return <div className="center-loading">Memuat data…</div>;
 
+  const mode = member.mode || "prenatal";
+  const age = ageInYears(member.profile?.birth_date || null, todayISO());
+  const isChild = age != null ? age < 18 : member.role === "kid";
+  const suggestions = chatSuggestions({ mode, isChild });
+  const firstName = (member.profile?.name || "").split(" ")[0];
+  const activeSession = sessions.find((s) => s.id === activeSessionId);
+  const timeline = withDaySeparators(messages, todayISO());
+
+  function closeMenuThen(fn) {
+    return () => { setMenuOpen(false); fn(); };
+  }
+
+  // Plain text a message's copy icon puts on the clipboard ("" = no icon).
+  function copyTextFor(m) {
+    if (m.streaming || m.isError) return "";
+    if (m.analysis) {
+      const verdict = m.analysis.category === "food" ? VERDICT_BADGES[m.analysis.verdict]?.label : "";
+      return plainAnalysisText(m.analysis, verdict);
+    }
+    if (!m.text) return "";
+    return m.role === "assistant" ? stripMarkdown(m.text) : m.text;
+  }
+
+  function renderFoodCard(m) {
+    const a = m.analysis;
+    const verdict = VERDICT_BADGES[a.verdict];
+    return (
+      <>
+        <div className="nutri-card">
+          <div className="nutri-head">
+            <span className="nutri-icon"><UtensilsCrossed size={16} /></span>
+            <span className="nutri-title">{a.meal}</span>
+            {Number(a.calories) > 0 && (
+              <span className="nutri-kcal"><b>{formatNumberID(a.calories)}</b> kkal</span>
+            )}
+          </div>
+          <NutrientChips item={a} />
+          {verdict && (
+            <div className={verdict.className}>
+              <span>{verdict.label}</span>
+              {a.verdict_reason && <span className="verdict-reason">{a.verdict_reason}</span>}
+            </div>
+          )}
+        </div>
+        {a.reply && <RichText text={a.reply} />}
+        {!m.savedMealId && !m.undone && (
+          <button type="button" className="nutri-save" onClick={() => saveAnalysisToMeals(m.id, a)} disabled={m.saving}>
+            <Plus size={15} /> {m.saving ? "Menyimpan…" : "Simpan ke menu hari ini"}
+          </button>
+        )}
+        {m.saveError && <div className="chat-save-error"><AlertTriangle size={12} /> {m.saveError}</div>}
+        {m.savedMealId && !m.undone && (
+          <div className="nutri-saved">
+            <span><Check size={14} /> Tersimpan ke menu hari ini</span>
+            <ConfirmButton className="nutri-undo" confirmLabel="Ya, batalkan" onConfirm={() => undoSavedMeal(m.id, m.savedMealId)}>Batalkan</ConfirmButton>
+          </div>
+        )}
+        {m.undone && <div className="nutri-saved muted">Dihapus dari menu</div>}
+      </>
+    );
+  }
+
+  function renderVitaminCard(m) {
+    const a = m.analysis;
+    return (
+      <>
+        <div className="nutri-card">
+          <div className="nutri-head">
+            <span className="nutri-icon"><Pill size={16} /></span>
+            <span className="nutri-title">Vitamin terdeteksi</span>
+          </div>
+          <ul className="vit-list">
+            {a.vitamins.map((v, i) => (
+              <li key={i} className="vit-row">
+                <div className="vit-name">{v.name}</div>
+                <NutrientChips item={v} />
+                <div className="vit-action">
+                  {!v.saved_vitamin_id && !v.undone && (
+                    <button type="button" className="nutri-save small" onClick={() => saveVitaminItemToDashboard(m.id, i, v)} disabled={!!m.vitaminSaving?.[i]}>
+                      <Plus size={14} /> {m.vitaminSaving?.[i] ? "Menyimpan…" : "Simpan ke vitamin"}
+                    </button>
+                  )}
+                  {m.vitaminErrors?.[i] && <div className="chat-save-error"><AlertTriangle size={12} /> {m.vitaminErrors[i]}</div>}
+                  {v.saved_vitamin_id && !v.undone && (
+                    <div className="nutri-saved">
+                      <span><Check size={14} /> Tersimpan ke vitamin</span>
+                      <ConfirmButton className="nutri-undo" confirmLabel="Ya, batalkan" onConfirm={() => undoSavedVitaminItem(m.id, i, v.saved_vitamin_id)}>Batalkan</ConfirmButton>
+                    </div>
+                  )}
+                  {v.undone && <div className="nutri-saved muted">Dihapus dari vitamin</div>}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+        {a.reply && <RichText text={a.reply} />}
+      </>
+    );
+  }
+
+  function renderBubbleBody(m) {
+    if (m.streaming) {
+      return m.text
+        ? <span className="stream-text">{m.text}<span className="chat-cursor" /></span>
+        : <span className="typing-dots" aria-label="Bloom sedang mengetik"><i /><i /><i /></span>;
+    }
+    if (m.isError) {
+      return (
+        <>
+          <div className="chat-error-text"><AlertTriangle size={14} /> <span>{m.text}</span></div>
+          {m.needsLogin && <Link href="/login" className="chat-relogin-btn">Login ulang</Link>}
+        </>
+      );
+    }
+    return (
+      <>
+        {m.imageUrl && <img className="chat-bubble-image" src={m.imageUrl} alt="Foto yang dikirim" />}
+        {!m.imageUrl && m.hadImage && <div className="chat-photo-placeholder"><ImageIcon size={13} /> Foto (tidak disimpan)</div>}
+        {m.analysis?.category === "vitamin" && m.analysis.vitamins?.length ? renderVitaminCard(m)
+          : m.analysis ? renderFoodCard(m)
+            : m.text ? (m.role === "assistant" ? <RichText text={m.text} /> : <span className="user-text">{m.text}</span>) : null}
+      </>
+    );
+  }
+
   return (
     <div className="wrap chat-page">
-      <div className="topbar">
-        <div className="topbar-left">
-          <div className="avatar">{(user?.email || "?").charAt(0).toUpperCase()}</div>
-          <span className="user-name">{user?.email}</span>
-        </div>
-        <div className="topbar-nav">
-          <Link href="/dashboard" className="nav-link"><Home size={19} /><span>Dashboard</span></Link>
-          <Link href="/dashboard/journal" className="nav-link"><NotebookText size={19} /><span>Jurnal</span></Link>
-          <Link href="/dashboard/chat" className="nav-link active"><MessageCircle size={19} /><span>Chat</span></Link>
-          <Link href="/dashboard/profile" className="nav-link"><User size={19} /><span>Profil</span></Link>
-        </div>
-        <button className="btn-ghost" onClick={handleLogout}>Keluar</button>
-      </div>
+      <AppNav member={member} onLogout={handleLogout} />
+      <h1 className="sr-only">Chat gizi</h1>
 
-      <div className="bloom-header">
-        <p className="bloom-eyebrow">Chat gizi · AI</p>
-        <h1 className="bloom-title">Chat</h1>
-        <p className="bloom-sub">
-          Ngobrol santai soal kehamilan & gizi, ceritakan/kirim foto makananmu, atau foto label
-          vitamin/suplemen (dari kemasan atau resep dokter) dan label gizi kemasan makanan/minuman —
-          Bloom akan menganalisisnya dan kamu tinggal simpan ke Dashboard.
-        </p>
-      </div>
-
-      <div className="bloom-grid">
-        {/* Backdrop only visually/interactively exists below the 820px
-            bloom-grid breakpoint (app/globals.css) -- above it the session
-            panel is a normal static sidebar column, not a drawer. */}
-        <div
-          className={`chat-session-backdrop ${sessionDrawerOpen ? "open" : ""}`}
-          onClick={() => setSessionDrawerOpen(false)}
-        />
-        <div className={`panel chat-session-panel ${sessionDrawerOpen ? "open" : ""}`}>
+      <div className="chat-shell">
+        {/* <820px the sessions list is a slide-in drawer; the backdrop only
+            exists there (app/globals.css). */}
+        <div className={`chat-session-backdrop ${sessionDrawerOpen ? "open" : ""}`} onClick={() => setSessionDrawerOpen(false)} />
+        <aside className={`panel chat-session-panel ${sessionDrawerOpen ? "open" : ""}`} aria-label="Daftar sesi chat">
           <div className="chat-session-header">
-            <h2><History size={16} /> Riwayat Chat</h2>
-            <button type="button" className="chat-new-session-btn" onClick={startNewSession} title="Chat baru">
-              <Plus size={14} /> Chat baru
+            <h2>Riwayat chat</h2>
+            <button type="button" className="chat-new-session-btn" onClick={startNewSession}>
+              <SquarePen size={14} /> Chat baru
             </button>
           </div>
           <div className="chat-session-list">
             {sessions.map((s) => (
-              <div
-                key={s.id}
-                className={`chat-session-item ${s.id === activeSessionId ? "active" : ""}`}
-                onClick={() => switchSession(s.id)}
-              >
+              <div key={s.id} className={`chat-session-item ${s.id === activeSessionId ? "active" : ""}`} onClick={() => switchSession(s.id)}>
                 <div className="chat-session-info">
                   <div className="chat-session-title">{s.title || "Chat baru"}</div>
                   <div className="chat-session-meta">{formatSessionMeta(s)}</div>
                 </div>
                 <div onClick={(e) => e.stopPropagation()}>
                   <ConfirmButton className="chat-session-remove" title="Hapus sesi ini" onConfirm={() => deleteSession(s.id)}>
-                    <X size={13} />
+                    <X size={14} />
                   </ConfirmButton>
                 </div>
               </div>
             ))}
           </div>
-        </div>
+        </aside>
 
-        <div
-          className={`panel chat-thread-panel ${dragActive ? "chat-drag-active" : ""}`}
+        <section
+          className={`panel chat-main ${dragActive ? "chat-drag-active" : ""}`}
           onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}
         >
-          <div className="chat-toolbar">
-            <button type="button" className="chat-session-toggle" onClick={() => setSessionDrawerOpen(true)}>
-              <History size={14} /> Riwayat
+          <header className="chat-bar">
+            <button type="button" className="chat-icon-btn chat-bar-history" onClick={() => setSessionDrawerOpen(true)} aria-label="Riwayat chat">
+              <PanelLeft size={19} />
             </button>
-            {messages.length > 0 && (
-              <>
-                <ConfirmButton
-                  className="chat-clear-btn" onConfirm={() => deleteSession(activeSessionId)}
-                  note="Menu yang sudah tersimpan ke Dashboard tidak ikut terhapus."
-                >
-                  Hapus riwayat chat ini
-                </ConfirmButton>
-                {sessions.length > 1 && (
-                  <ConfirmButton
-                    className="chat-clear-btn" onConfirm={deleteAllHistory}
-                    note="Semua sesi chat akan dihapus. Menu yang sudah tersimpan ke Dashboard tidak ikut terhapus."
-                  >
-                    Hapus semua riwayat
+            <span className="chat-avatar"><Sprout size={17} /></span>
+            <div className="chat-bar-title">
+              <strong>{activeSession?.title || "Chat baru"}</strong>
+              <span>{sending ? "Bloom sedang mengetik…" : "Bloom · asisten gizi AI"}</span>
+            </div>
+            <button type="button" className="chat-icon-btn chat-bar-new" onClick={startNewSession} aria-label="Chat baru">
+              <SquarePen size={18} />
+            </button>
+            <div className="chat-menu" ref={menuRef}>
+              <button type="button" className="chat-icon-btn" onClick={() => setMenuOpen((o) => !o)} aria-label="Menu lainnya" aria-expanded={menuOpen}>
+                <MoreVertical size={19} />
+              </button>
+              {menuOpen && (
+                <div className="chat-menu-list" role="menu">
+                  <button type="button" className="chat-menu-item" onClick={closeMenuThen(startNewSession)}>
+                    <SquarePen size={15} /> Chat baru
+                  </button>
+                  <ConfirmButton className="chat-menu-item danger" confirmLabel="Ya, hapus"
+                    note="Menu yang sudah tersimpan tidak ikut terhapus."
+                    onConfirm={closeMenuThen(() => deleteSession(activeSessionId))}>
+                    <Trash2 size={15} /> Hapus chat ini
                   </ConfirmButton>
-                )}
-              </>
-            )}
-          </div>
-          <div className="chat-thread">
-            {messages.length === 0 && (
-              <div className="chat-empty">Belum ada percakapan. Sapa Bloom atau kirim foto makanan di bawah untuk mulai 🌱</div>
-            )}
-            {messages.map((m) => {
-              const copyText = buildBubbleCopyText({
-                text: m.text,
-                analysisText: m.analysis ? (m.analysis.category === "vitamin" ? formatVitaminAnalysisText(m.analysis) : formatAnalysisText(m.analysis)) : "",
-                verdictLabel: m.analysis?.category === "food" ? VERDICT_BADGES[m.analysis.verdict]?.label : "",
-                verdictReason: m.analysis?.verdict_reason,
-                streaming: m.streaming,
-                isError: m.isError,
-              });
-              return (
-              <div className={`chat-msg-row ${m.role}`} key={m.id}>
-                <div
-                  className={`chat-bubble ${copyText ? "chat-bubble-copyable" : ""} ${m.isError ? "chat-bubble-error" : ""}`}
-                  {...(copyText ? {
-                    role: "button", tabIndex: 0, title: "Ketuk untuk menyalin",
-                    onClick: (e) => handleBubbleClick(e, m.id, copyText),
-                    onKeyDown: (e) => { if (e.key === "Enter" && e.target === e.currentTarget) handleBubbleClick(e, m.id, copyText); },
-                  } : {})}
-                >
-                  {m.streaming ? (
-                    <span>{m.text}<span className="chat-cursor" /></span>
-                  ) : m.isError ? (
-                    <>
-                      <div className="chat-error-text"><AlertTriangle size={13} /> <span>{m.text}</span></div>
-                      {m.needsLogin && (
-                        <div className="chat-bubble-actions">
-                          <Link href="/login" className="chat-relogin-btn">Login ulang</Link>
+                  {sessions.length > 1 && (
+                    <ConfirmButton className="chat-menu-item danger" confirmLabel="Ya, hapus semua"
+                      note="Semua sesi chat dihapus. Menu yang tersimpan tetap ada."
+                      onConfirm={closeMenuThen(deleteAllHistory)}>
+                      <Trash2 size={15} /> Hapus semua riwayat
+                    </ConfirmButton>
+                  )}
+                </div>
+              )}
+            </div>
+          </header>
+
+          <div className="chat-thread-wrap">
+            <div className="chat-thread" ref={threadRef} onScroll={handleThreadScroll} aria-live="polite">
+              {messages.length === 0 ? (
+                <div className="chat-empty">
+                  <span className="chat-avatar big"><Sprout size={28} /></span>
+                  <h2>Hai{firstName ? ` ${firstName}` : ""}! Mau ngobrol soal gizi apa hari ini?</h2>
+                  <p>Tanya apa saja, ceritakan menumu, atau kirim foto makanan dan label vitamin — Bloom bantu hitung gizinya.</p>
+                  <div className="chat-suggestions">
+                    {suggestions.map((sg) => (
+                      <button key={sg.label} type="button" className="chat-suggestion" disabled={sending}
+                        onClick={() => (sg.action === "photo" ? photoInputRef.current?.click() : handleSend(sg.text))}>
+                        {sg.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : timeline.map((m) => {
+                if (m.separator) return <div key={m.id} className="chat-day"><span>{m.label}</span></div>;
+                const copyText = copyTextFor(m);
+                const wide = !!m.analysis;
+                return (
+                  <div className={`cmsg ${m.role}`} key={m.id}>
+                    {m.role === "assistant" && <span className="chat-avatar small" aria-hidden="true"><Sprout size={14} /></span>}
+                    <div className={`cmsg-col ${wide ? "wide" : ""}`}>
+                      <div className={`cmsg-bubble ${m.isError ? "error" : ""}`}>{renderBubbleBody(m)}</div>
+                      {(m.createdAt || copyText) && (
+                        <div className="cmsg-meta">
+                          {m.createdAt && <time dateTime={m.createdAt}>{formatMsgTime(m.createdAt)}</time>}
+                          {copyText && (
+                            <button type="button" className="cmsg-copy" onClick={() => copyMessage(m.id, copyText)}
+                              aria-label="Salin pesan" title="Salin">
+                              {copiedId === m.id ? <Check size={14} /> : <Copy size={14} />}
+                            </button>
+                          )}
                         </div>
                       )}
-                    </>
-                  ) : (
-                    <>
-                      {m.imageUrl && <img className="chat-bubble-image" src={m.imageUrl} alt="" />}
-                      {!m.imageUrl && m.hadImage && <div className="chat-photo-placeholder"><ImageIcon size={13} /> Foto (tidak disimpan)</div>}
-                      {m.text && <span>{m.text}</span>}
-                      {m.analysis?.category === "vitamin" ? (
-                        <>
-                          <span>{formatVitaminAnalysisText(m.analysis)}</span>
-                          {m.analysis.vitamins.map((v, i) => (
-                            <div className="chat-bubble-actions" key={i}>
-                              {!v.saved_vitamin_id && !v.undone && (
-                                <button
-                                  type="button" className="chat-save-meal-btn"
-                                  onClick={() => saveVitaminItemToDashboard(m.id, i, v)}
-                                  disabled={!!m.vitaminSaving?.[i]}
-                                >
-                                  {m.vitaminSaving?.[i] ? "Menyimpan…" : `Simpan "${v.name}" ke Dashboard`}
-                                </button>
-                              )}
-                              {m.vitaminErrors?.[i] && <div className="chat-save-error"><AlertTriangle size={12} /> {m.vitaminErrors[i]}</div>}
-                              {v.saved_vitamin_id && !v.undone && (
-                                <>
-                                  <span className="chat-saved-tag"><Check size={11} /> &quot;{v.name}&quot; tersimpan ke vitamin</span>
-                                  <ConfirmButton onConfirm={() => undoSavedVitaminItem(m.id, i, v.saved_vitamin_id)}>Hapus</ConfirmButton>
-                                </>
-                              )}
-                              {v.undone && <span className="chat-saved-tag">Dihapus dari vitamin</span>}
-                            </div>
-                          ))}
-                        </>
-                      ) : (
-                        <>
-                          {m.analysis && <span>{formatAnalysisText(m.analysis)}</span>}
-                          {m.analysis?.category === "food" && VERDICT_BADGES[m.analysis.verdict] && (
-                            <div className={VERDICT_BADGES[m.analysis.verdict].className}>
-                              {VERDICT_BADGES[m.analysis.verdict].label}
-                              {m.analysis.verdict_reason && ` — ${m.analysis.verdict_reason}`}
-                            </div>
-                          )}
-                          {m.analysis && !m.savedMealId && !m.undone && (
-                            <div className="chat-bubble-actions">
-                              <button type="button" className="chat-save-meal-btn" onClick={() => saveAnalysisToMeals(m.id, m.analysis)} disabled={m.saving}>
-                                {m.saving ? "Menyimpan…" : "Simpan ke Dashboard"}
-                              </button>
-                            </div>
-                          )}
-                          {m.saveError && <div className="chat-save-error"><AlertTriangle size={12} /> {m.saveError}</div>}
-                          {m.savedMealId && !m.undone && (
-                            <div className="chat-bubble-actions">
-                              <span className="chat-saved-tag"><Check size={11} /> Tersimpan ke menu hari ini</span>
-                              <ConfirmButton onConfirm={() => undoSavedMeal(m.id, m.savedMealId)}>Hapus</ConfirmButton>
-                            </div>
-                          )}
-                          {m.undone && <div className="chat-bubble-actions"><span className="chat-saved-tag">Dihapus dari menu</span></div>}
-                        </>
-                      )}
-                    </>
-                  )}
-                  {copiedId === m.id && <span className="chat-copied-tag"><Check size={11} /> Tersalin</span>}
-                </div>
-              </div>
-              );
-            })}
-            <div ref={threadEndRef} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            {showJump && (
+              <button type="button" className="chat-jump" onClick={jumpToLatest} aria-label="Ke pesan terbaru">
+                <ArrowDown size={18} />
+              </button>
+            )}
+            {toast && <div key={toast} className="chat-toast" role="status"><Check size={14} /> Tersalin</div>}
           </div>
 
-          <div className="chat-input-area">
+          <div className="chat-composer">
             {pendingImage && (
-              <div className="pending-attachments">
-                <div className="pending-item">
-                  <img src={pendingImage.url} alt="" />
-                  <button type="button" onClick={removePendingImage}><X size={11} /></button>
-                </div>
+              <div className="composer-photo">
+                <img src={pendingImage.url} alt="Foto yang akan dikirim" />
+                <button type="button" onClick={removePendingImage} aria-label="Hapus foto"><X size={12} /></button>
               </div>
             )}
-            <div className="chat-input-row">
+            <div className="composer-bar">
               <div className={`attach-menu ${attachMenuOpen ? "open" : ""}`} ref={attachMenuRef}>
-                <button
-                  type="button" className="attach-btn attach-menu-trigger" title="Lampirkan foto"
-                  onClick={() => setAttachMenuOpen((o) => !o)}
-                >
-                  <Paperclip size={14} /> Foto
+                <button type="button" className="composer-icon" onClick={() => setAttachMenuOpen((o) => !o)}
+                  aria-label="Lampirkan foto" aria-expanded={attachMenuOpen}>
+                  <Paperclip size={19} />
                 </button>
                 <div className="attach-menu-list">
                   <label className="attach-menu-item" onClick={() => setAttachMenuOpen(false)}>
-                    <Camera size={15} /> Kamera
-                    <input
-                      type="file" accept="image/*" capture="environment"
-                      onChange={(e) => { pickImage(e.target.files?.[0]); e.target.value = ""; }}
-                    />
+                    <Camera size={16} /> Kamera
+                    <input type="file" accept="image/*" capture="environment"
+                      onChange={(e) => { pickImage(e.target.files?.[0]); e.target.value = ""; }} />
                   </label>
                   <label className="attach-menu-item" onClick={() => setAttachMenuOpen(false)}>
-                    <Images size={15} /> Galeri
+                    <Images size={16} /> Galeri
                     <input type="file" accept="image/*" onChange={(e) => { pickImage(e.target.files?.[0]); e.target.value = ""; }} />
                   </label>
                 </div>
               </div>
+              <input ref={photoInputRef} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-hidden="true"
+                onChange={(e) => { pickImage(e.target.files?.[0]); e.target.value = ""; }} />
               <textarea
+                ref={textareaRef}
                 rows={1}
-                placeholder="Tulis pesan, atau lampirkan/tempel/seret foto makanan, lalu kirim…"
+                placeholder={pendingImage ? "Tambahkan keterangan (opsional)…" : "Tulis pesan…"}
+                aria-label="Pesan"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(); } }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !coarsePointer && !e.nativeEvent.isComposing) { e.preventDefault(); handleSend(); }
+                }}
                 onPaste={handlePaste}
               />
-              <button className="chat-send-btn" onClick={handleSend} disabled={sending || (!input.trim() && !pendingImage)}>
-                {sending ? "Mengirim…" : "Kirim"}
+              <button type="button" className="composer-send" onClick={() => handleSend()}
+                disabled={sending || (!input.trim() && !pendingImage)} aria-label="Kirim">
+                <SendHorizontal size={18} />
               </button>
             </div>
           </div>
-        </div>
-      </div>
 
-      <p className="disclaimer">
-        Balasan Bloom dibuat oleh AI (Gemini) — obrolan umum soal gizi/kehamilan bersifat informasi
-        umum, bukan pengganti konsultasi dokter/bidan. Perkiraan gizi dari menu yang diceritakan/difoto
-        juga estimasi kasar, bukan pengukuran presisi; hasil baca label kemasan/vitamin juga bisa
-        salah baca — cek lagi ke kemasan aslinya kalau ragu. Klik "Simpan ke Dashboard" untuk
-        menambahkan menu atau vitamin yang terdeteksi (bisa dihapus dari Dashboard kapan saja).
-        Fotonya sendiri tidak disimpan di Bloom — cuma dikirim ke Gemini untuk dianalisis lalu
-        dibuang; riwayat chat menyimpan teks dan hasil analisisnya saja.
-      </p>
+          <details className="chat-disclaimer">
+            <summary><Info size={12} /> Jawaban AI, bukan pengganti {mode === "regular" ? "dokter/ahli gizi" : "dokter/bidan"}. <u>Selengkapnya</u></summary>
+            <p>
+              Balasan Bloom dibuat oleh AI (Gemini) — obrolan umum soal {mode === "prenatal" ? "gizi/kehamilan" : "gizi/kesehatan"} bersifat informasi
+              umum, bukan pengganti konsultasi {mode === "regular" ? "dokter/ahli gizi" : "dokter/bidan"}. Perkiraan gizi dari menu yang diceritakan/difoto
+              juga estimasi kasar, bukan pengukuran presisi; hasil baca label kemasan/vitamin juga bisa
+              salah baca — cek lagi ke kemasan aslinya kalau ragu. Tekan &quot;Simpan&quot; untuk
+              menambahkan menu atau vitamin yang terdeteksi (bisa dihapus dari Dashboard kapan saja).
+              Fotonya sendiri tidak disimpan di Bloom — cuma dikirim ke Gemini untuk dianalisis lalu
+              dibuang; riwayat chat menyimpan teks dan hasil analisisnya saja.
+            </p>
+          </details>
+        </section>
+      </div>
     </div>
   );
 }

@@ -6,7 +6,11 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "vitest run"
+    "test": "vitest run",
+    "dev:up": "supabase start && sh scripts/docker-env.sh && docker compose up --build",
+    "dev:down": "docker compose down && supabase stop",
+    "db:reset": "supabase db reset",
+    "cron:local": "sh scripts/cron-local.sh"
   },
   "dependencies": {
     "@supabase/ssr": "0.4.0",
@@ -20,6 +24,7 @@
     "web-push": "^3.6.7"
   },
   "devDependencies": {
+    "supabase": "^2.122.1",
     "vitest": "^4.1.11"
   }
 }

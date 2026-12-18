@@ -3,13 +3,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { getSupabaseClient } from "@/lib/supabaseClient";
+import AppNav from "@/components/AppNav";
+import { useMember } from "@/lib/useMember";
 import ConfirmButton from "@/components/ConfirmButton";
 import MiniCalendar from "@/components/MiniCalendar";
 import HelpTip from "@/components/HelpTip";
-import {
-  Home, NotebookText, MessageCircle, User, UtensilsCrossed, Pill, Droplet,
-  Sprout, X, Check, AlertTriangle,
-} from "lucide-react";
+import { MessageCircle, UtensilsCrossed, Pill, Droplet, Sprout, X, Check, AlertTriangle, Footprints } from "lucide-react";
 import {
   NUTRIENT_META, NUTRIENT_ORDER,
   LIMIT_META, LIMIT_ORDER, ALL_TRACKED_NUTRIENTS, ALL_TRACKED_META,
@@ -19,7 +18,9 @@ import {
   statusForPct, statusForGoal, exceededGoalLabels, mergeExtraNutrients, buildExtraNutrientsMap,
   resolveEffectiveGoals,
 } from "@/lib/nutrition";
-import { trimesterForDate } from "@/lib/pregnancy";
+import { trimesterForDate, computeGestationalAge } from "@/lib/pregnancy";
+import { dailyKickStatus, kickStatusText } from "@/lib/kicks";
+import { nutritionContextFor } from "@/lib/akg";
 
 function downloadText(filename, text) {
   const blob = new Blob([text], { type: "text/csv" });
@@ -31,6 +32,7 @@ function downloadText(filename, text) {
 
 export default function Dashboard() {
   const router = useRouter();
+  const member = useMember();
   const supabase = useMemo(() => {
     try { return getSupabaseClient(); } catch (e) { return null; }
   }, []);
@@ -40,6 +42,7 @@ export default function Dashboard() {
   // Trimester is no longer a manual choice — it's derived from HPHT (set in
   // Profil) + whichever date is being viewed, see the `trimester` const below.
   const [hpht, setHpht] = useState(null);
+  const [profileRow, setProfileRow] = useState(null); // birth date/sex/mode for the AKG defaults
   const [meals, setMeals] = useState([]);
   const [vitamins, setVitamins] = useState([]);
   const [vitaminChecks, setVitaminChecks] = useState({}); // { date: { vitaminId: true } }
@@ -79,6 +82,9 @@ export default function Dashboard() {
   const [waterSaving, setWaterSaving] = useState(false);
   const [waterError, setWaterError] = useState("");
 
+  // today's kick-counter sessions, for the prenatal-mode shortcut card
+  const [kickSessions, setKickSessions] = useState(null);
+
   // ---------------- bootstrap ----------------
   useEffect(() => {
     if (!supabase) { router.replace("/login"); return; }
@@ -95,10 +101,13 @@ export default function Dashboard() {
         profile = created;
       }
       setHpht(profile?.hpht || null);
+      setProfileRow(profile || null);
 
-      // vitamins catalog (seed defaults if empty)
+      // vitamins catalog (seed defaults if empty). DEFAULT_VITAMINS are
+      // prenatal supplements, so only pregnancy/breastfeeding-mode members
+      // get them pre-filled; regular-mode members start with an empty list.
       let { data: vitRows } = await supabase.from("vitamins").select("*").eq("user_id", u.id).order("created_at", { ascending: true });
-      if (!vitRows || vitRows.length === 0) {
+      if ((!vitRows || vitRows.length === 0) && profile?.nutrition_mode !== "regular") {
         const seed = DEFAULT_VITAMINS.map((v) => ({ ...v, user_id: u.id }));
         const { data: inserted } = await supabase.from("vitamins").insert(seed).select();
         vitRows = inserted || [];
@@ -216,7 +225,33 @@ export default function Dashboard() {
   // instead of TARGETS/LIMITS/NUTRIENT_META/LIMIT_META directly, so a
   // flipped direction (e.g. protein_g set to max-type) is reflected
   // consistently everywhere at once.
-  const effectiveGoals = useMemo(() => resolveEffectiveGoals(goalRows, trimester), [goalRows, trimester]);
+  //
+  // Which defaults apply depends on the member's nutrition mode: prenatal =
+  // the original per-trimester TARGETS (unchanged); breastfeeding / regular
+  // = AKG 2019 by age + sex (lib/akg.js). member.mode already accounts for
+  // role (dad/kid are always regular).
+  const mode = member.mode || profileRow?.nutrition_mode || "prenatal";
+
+  // Kick counter card (prenatal mode only) — just today's sessions; the
+  // counter itself lives at /dashboard/kicks.
+  useEffect(() => {
+    if (!user || member.loading || member.mode !== "prenatal") return;
+    supabase.from("kick_sessions").select("date, started_at, ended_at, kick_offsets")
+      .eq("user_id", user.id).eq("date", todayISO())
+      .then(({ data }) => setKickSessions(data || []));
+  }, [user, member.loading, member.mode, supabase]);
+  const kickGa = hpht ? computeGestationalAge(hpht, todayISO()) : null;
+  const kickText = kickSessions
+    ? kickStatusText(dailyKickStatus(kickSessions, { todayIso: todayISO(), nowMs: Date.now(), weeks: kickGa ? kickGa.weeks : null }))
+    : null;
+  const nutritionCtx = useMemo(
+    () => (mode === "prenatal"
+      ? trimester
+      : nutritionContextFor({ ...(profileRow || {}), nutrition_mode: mode }, member.role, currentDate || todayISO(), todayISO())),
+    [mode, trimester, profileRow, member.role, currentDate],
+  );
+  const effectiveGoals = useMemo(() => resolveEffectiveGoals(goalRows, nutritionCtx), [goalRows, nutritionCtx]);
+  const missingAgeSex = mode !== "prenatal" && profileRow && (!profileRow.birth_date || (mode === "regular" && !profileRow.sex));
   // Which of the 15 ALL_TRACKED_NUTRIENTS keys actually have logged data,
   // split into floor-type ("ring"/target) vs ceiling-type ("batas harian"
   // bar) groups by each key's CURRENT effectiveGoals direction -- not by
@@ -543,37 +578,47 @@ export default function Dashboard() {
 
   return (
     <div className="wrap">
-      <div className="topbar">
-        <div className="topbar-left">
-          <div className="avatar">{(user?.email || "?").charAt(0).toUpperCase()}</div>
-          <span className="user-name">{user?.email}</span>
-        </div>
-        <div className="topbar-nav">
-          <Link href="/dashboard" className="nav-link active"><Home size={19} /><span>Dashboard</span></Link>
-          <Link href="/dashboard/journal" className="nav-link"><NotebookText size={19} /><span>Jurnal</span></Link>
-          <Link href="/dashboard/chat" className="nav-link"><MessageCircle size={19} /><span>Chat</span></Link>
-          <Link href="/dashboard/profile" className="nav-link"><User size={19} /><span>Profil</span></Link>
-        </div>
-        <button className="btn-ghost" onClick={handleLogout}>Keluar</button>
-      </div>
+      <AppNav member={member} onLogout={handleLogout} />
 
       <div className="bloom-header">
-        <p className="bloom-eyebrow">Pelacak gizi · kehamilan</p>
+        <p className="bloom-eyebrow">
+          Pelacak gizi · {mode === "prenatal" ? "kehamilan" : mode === "lactation" ? "menyusui" : "harian"}
+        </p>
         <h1 className="bloom-title">Bloom</h1>
         <p className="bloom-sub">
           Catat menu makan dan vitamin harianmu, lalu lihat apakah kebutuhan gizi hari ini sudah
           tercukupi — datanya tersinkron lewat akunmu di semua perangkat.
         </p>
         {/* Read-only now — trimester follows HPHT (set in Profil) + whichever
-            date you're viewing, not a manual choice. */}
-        <div className="trimester-row">
-          {[["t1", "Trimester 1"], ["t2", "Trimester 2"], ["t3", "Trimester 3"]].map(([key, label]) => (
-            <span key={key} className={`trimester-btn readonly ${trimester === key ? "active" : ""}`}>
-              {label}
+            date you're viewing, not a manual choice. Prenatal mode only. */}
+        {mode === "prenatal" && (
+          <div className="trimester-row">
+            {[["t1", "Trimester 1"], ["t2", "Trimester 2"], ["t3", "Trimester 3"]].map(([key, label]) => (
+              <span key={key} className={`trimester-btn readonly ${trimester === key ? "active" : ""}`}>
+                {label}
+              </span>
+            ))}
+          </div>
+        )}
+        {mode !== "prenatal" && (
+          <p className="format-hint trimester-hint">
+            <span>
+              Target gizi mengikuti AKG 2019 (Permenkes 28/2019) sesuai usia dan jenis kelaminmu
+              {mode === "lactation" ? ", ditambah kebutuhan ibu menyusui" : ""}. Bisa diubah di{" "}
+              <Link href="/dashboard/profile">Profil → Konfigurasi nutrisi</Link>.
             </span>
-          ))}
-        </div>
-        {!hpht && (
+          </p>
+        )}
+        {missingAgeSex && (
+          <p className="format-hint trimester-hint">
+            <AlertTriangle size={14} />
+            <span>
+              Tanggal lahir{mode === "regular" ? " dan jenis kelamin" : ""} belum diisi, jadi target memakai
+              perkiraan umum. Isi di <Link href="/dashboard/profile">tab Profil</Link> supaya targetnya pas.
+            </span>
+          </p>
+        )}
+        {mode === "prenatal" && !hpht && (
           <p className="format-hint trimester-hint">
             <AlertTriangle size={14} />
             <span>
@@ -584,6 +629,19 @@ export default function Dashboard() {
           </p>
         )}
       </div>
+
+      {mode === "prenatal" && (
+        <Link href="/dashboard/kicks" className={`kick-card ${kickText?.tone === "urgent" ? "urgent" : ""}`}>
+          <span className="kick-card-icon"><Footprints size={22} /></span>
+          <span className="kick-card-body">
+            <strong>Penghitung tendangan</strong>
+            <span className={`kick-card-status tone-${kickText?.tone || "muted"}`}>
+              {kickText ? kickText.title : "Minimal 10 gerakan dalam 2 jam"}
+            </span>
+          </span>
+          <span className="kick-card-cta">{kickText?.tone === "ok" ? "Lihat" : "Hitung sekarang"}</span>
+        </Link>
+      )}
 
       {currentDate && exceededToday.length > 0 && (
         <div className="limit-warning-banner">
@@ -1194,12 +1252,21 @@ export default function Dashboard() {
         )}
       </div>
 
-      <p className="disclaimer">
-        Target gizi yang ditampilkan adalah panduan umum untuk kehamilan dewasa per trimester,
-        bukan anjuran personal. Kebutuhan bisa berbeda tergantung usia, berat badan sebelum hamil,
-        aktivitas, dan kondisi seperti anemia atau diabetes gestasional — konsultasikan detailnya
-        dengan dokter/bidan kamu.
-      </p>
+      {mode === "prenatal" ? (
+        <p className="disclaimer">
+          Target gizi yang ditampilkan adalah panduan umum untuk kehamilan dewasa per trimester,
+          bukan anjuran personal. Kebutuhan bisa berbeda tergantung usia, berat badan sebelum hamil,
+          aktivitas, dan kondisi seperti anemia atau diabetes gestasional — konsultasikan detailnya
+          dengan dokter/bidan kamu.
+        </p>
+      ) : (
+        <p className="disclaimer">
+          Target gizi yang ditampilkan adalah Angka Kecukupan Gizi (AKG 2019) rata-rata untuk
+          kelompok usia dan jenis kelaminmu{mode === "lactation" ? " ditambah kebutuhan menyusui" : ""},
+          bukan anjuran personal. Kebutuhan bisa berbeda tergantung berat badan, aktivitas, dan
+          kondisi kesehatan — konsultasikan detailnya dengan dokter atau ahli gizi.
+        </p>
+      )}
     </div>
   );
 }

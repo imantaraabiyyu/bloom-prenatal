@@ -1,0 +1,36 @@
+# Local development only — not used in production (Vercel deploys the app).
+#
+# Run everything with:   npm run dev:up    (see README "Local development with Docker")
+#
+# The database is NOT a service here: the Supabase CLI (`npx supabase start`)
+# runs the local Supabase stack (Postgres + Auth + Storage + REST + Studio)
+# in its own containers, with data persisted in Docker named volumes. The
+# `web` service reaches it through the Docker host on port 54321.
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.local
+    env_file: .env.docker
+    environment:
+      ENVIRONMENT: local
+      # Reliable hot reload on macOS bind mounts (file events from the host
+      # don't always reach the Linux VM).
+      WATCHPACK_POLLING: "true"
+      CHOKIDAR_USEPOLLING: "true"
+    ports: ["3000:3000"]
+    volumes:
+      - .:/app
+      # Linux-built dependencies and the Next build cache live in named
+      # volumes so they never clash with the Mac host's node_modules/.next.
+      - node_modules:/app/node_modules
+      - next_cache:/app/.next
+    extra_hosts:
+      # Needed on non-Docker-Desktop daemons (Colima, Linux VMs) so
+      # host.docker.internal resolves to the Docker host.
+      - "host.docker.internal:host-gateway"
+    init: false # dumb-init is already PID 1 (see Dockerfile.local)
+
+volumes:
+  node_modules:
+  next_cache:

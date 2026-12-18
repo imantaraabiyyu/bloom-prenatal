@@ -3,13 +3,22 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { getSupabaseClient } from "@/lib/supabaseClient";
+import AppNav from "@/components/AppNav";
+import { useMember } from "@/lib/useMember";
 import ConfirmButton from "@/components/ConfirmButton";
 import HelpTip from "@/components/HelpTip";
-import { Home, NotebookText, MessageCircle, User, X, Star, AlertTriangle, Scale, Target } from "lucide-react";
+import { Home, X, Star, AlertTriangle, Scale, Target, Users, Copy, RefreshCw, UserRound, LayoutGrid, Briefcase, HeartPulse } from "lucide-react";
 import {
   todayISO, ALL_TRACKED_NUTRIENTS,
   resolveEffectiveGoals, collectKnownExtraNutrientSlugs, slugifyNutrientLabel,
+  buildGoalSeedRows, goalRowsToReseed,
 } from "@/lib/nutrition";
+import { nutritionContextFor } from "@/lib/akg";
+import {
+  ROLE_LABEL, MENU_ITEMS, ALWAYS_ON, NUTRITION_MODES, MODE_LABEL,
+  effectiveMode, defaultMenuForRole, familyErrorMessage,
+} from "@/lib/family";
+import { CAREER_KINDS, CAREER_KIND_LABEL } from "@/lib/career";
 import {
   computeHPL, computeHPHTFromHPL, computeGestationalAge, formatGestationalAge, trimesterForDate,
   gestationalProgressPct, formatDateID, FULL_TERM_WEEKS,
@@ -39,14 +48,44 @@ const FILTERS = [
 // underscores-wrapped-in-double-underscore output), so it can't collide.
 const CUSTOM_FREE_TEXT = "__custom__";
 
+// The goal-defaults context for this member today: prenatal = trimester
+// from HPHT (original behavior), breastfeeding/regular = AKG 2019 context.
+function contextFor(profile, role) {
+  const mode = effectiveMode(role, profile?.nutrition_mode);
+  const today = todayISO();
+  if (mode === "prenatal") return trimesterForDate(profile?.hpht || null, today);
+  return nutritionContextFor({ ...(profile || {}), nutrition_mode: mode }, role, today);
+}
+
 export default function ProfilePage() {
   const router = useRouter();
+  const member = useMember();
   const supabase = useMemo(() => {
     try { return getSupabaseClient(); } catch (e) { return null; }
   }, []);
 
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+
+  // ---- family + per-member settings (role, mode, about me, menu, career) ----
+  const [role, setRole] = useState(null);
+  const [profileRow, setProfileRow] = useState(null);
+  const [roster, setRoster] = useState([]);
+  const [familyError, setFamilyError] = useState("");
+  const [codeCopied, setCodeCopied] = useState(false);
+  const [aboutDraft, setAboutDraft] = useState({ birth_date: "", sex: "" });
+  const [aboutSaving, setAboutSaving] = useState(false);
+  const [aboutMsg, setAboutMsg] = useState("");
+  const [modeDraft, setModeDraft] = useState("prenatal");
+  const [lactationDraft, setLactationDraft] = useState("");
+  const [modeSaving, setModeSaving] = useState(false);
+  const [modeError, setModeError] = useState("");
+  const [menuDraft, setMenuDraft] = useState({});
+  const [menuSaving, setMenuSaving] = useState(false);
+  const [menuMsg, setMenuMsg] = useState("");
+  const [careerDraft, setCareerDraft] = useState({ focus: "", kinds: [], locations: "", cv_summary: "" });
+  const [careerSaving, setCareerSaving] = useState(false);
+  const [careerMsg, setCareerMsg] = useState("");
 
   // HPHT (Hari Pertama Haid Terakhir) — usia kehamilan/HPL/progress semua dihitung darinya.
   // Bisa diisi langsung, atau lewat HPL (perkiraan lahir dari dokter/USG) yang
@@ -145,6 +184,19 @@ export default function ProfilePage() {
       setBioDraftWeight(profile?.pre_pregnancy_weight_kg != null ? String(profile.pre_pregnancy_weight_kg) : "");
       setBioDraftHeight(profile?.height_cm != null ? String(profile.height_cm) : "");
 
+      const { data: membership } = await supabase.from("family_members").select("role").eq("user_id", u.id).maybeSingle();
+      const myRole = membership?.role || null;
+      setRole(myRole);
+      setProfileRow(profile || null);
+      setAboutDraft({ birth_date: profile?.birth_date || "", sex: myRole === "mom" ? "female" : profile?.sex || "" });
+      setModeDraft(effectiveMode(myRole, profile?.nutrition_mode));
+      setLactationDraft(profile?.lactation_start || "");
+      setMenuDraft({ ...defaultMenuForRole(myRole), ...(profile?.menu_prefs || {}) });
+      const cp = profile?.career_prefs || {};
+      setCareerDraft({ focus: cp.focus || "", kinds: Array.isArray(cp.kinds) ? cp.kinds : [], locations: cp.locations || "", cv_summary: cp.cv_summary || "" });
+      const { data: rosterRows } = await supabase.rpc("get_family_roster");
+      setRoster(rosterRows || []);
+
       const { data: nameRows } = await supabase
         .from("baby_names")
         .select("*")
@@ -166,17 +218,19 @@ export default function ProfilePage() {
       // row to show/edit rather than an ephemeral computed fallback. Uses
       // `profile.hpht` directly (not the `hpht` state, not yet updated this
       // tick) so seeding reflects the profile actually just loaded above.
+      //
+      // Seeds with the member's own mode defaults (prenatal TARGETS, or AKG
+      // 2019 for breastfeeding/regular). Upsert + ignoreDuplicates so two
+      // overlapping loads (React dev double-effects, two tabs) can't 409 on
+      // unique(user_id, nutrient_key); the follow-up select returns the rows
+      // that actually exist either way.
       let { data: goalRowsData } = await supabase.from("nutrient_goals").select("*").eq("user_id", u.id);
       const hasAnyFixedGoal = (goalRowsData || []).some((g) => ALL_TRACKED_NUTRIENTS.includes(g.nutrient_key));
       if (!hasAnyFixedGoal) {
-        const seedTrimester = trimesterForDate(profile?.hpht || null, todayISO());
-        const seeded = resolveEffectiveGoals([], seedTrimester);
-        const seedRows = ALL_TRACKED_NUTRIENTS.map((key) => ({
-          user_id: u.id, nutrient_key: key, label: seeded[key].label, unit: seeded[key].unit,
-          goal_type: seeded[key].goalType, target_value: seeded[key].targetValue, is_custom: false,
-        }));
-        const { data: inserted } = await supabase.from("nutrient_goals").insert(seedRows).select();
-        goalRowsData = [...(goalRowsData || []), ...(inserted || [])];
+        const seedCtx = contextFor(profile, myRole);
+        await supabase.from("nutrient_goals")
+          .upsert(buildGoalSeedRows(u.id, seedCtx), { onConflict: "user_id,nutrient_key", ignoreDuplicates: true });
+        ({ data: goalRowsData } = await supabase.from("nutrient_goals").select("*").eq("user_id", u.id));
       }
       setGoalRows(goalRowsData || []);
 
@@ -215,6 +269,116 @@ export default function ProfilePage() {
     })();
     return () => { cancelled = true; };
   }, []);
+
+  // ---------------- keluarga ----------------
+  async function refreshRoster() {
+    const { data } = await supabase.rpc("get_family_roster");
+    setRoster(data || []);
+  }
+
+  async function copyInviteCode() {
+    try {
+      await navigator.clipboard.writeText(member.family?.invite_code || "");
+      setCodeCopied(true);
+      setTimeout(() => setCodeCopied(false), 2000);
+    } catch (e) { /* clipboard blocked — the code is visible to copy by hand */ }
+  }
+
+  async function regenerateCode() {
+    setFamilyError("");
+    const { error } = await supabase.rpc("regenerate_invite_code");
+    if (error) { setFamilyError(familyErrorMessage(error)); return; }
+    member.reload();
+  }
+
+  async function removeMember(userId) {
+    setFamilyError("");
+    const { error } = await supabase.rpc("remove_family_member", { p_user_id: userId });
+    if (error) { setFamilyError(familyErrorMessage(error)); return; }
+    refreshRoster();
+  }
+
+  async function leaveFamily() {
+    setFamilyError("");
+    const { error } = await supabase.rpc("leave_family");
+    if (error) { setFamilyError(familyErrorMessage(error)); return; }
+    router.replace("/onboarding");
+  }
+
+  // Re-seeds fixed nutrient goals after the context changes and refreshes
+  // the list. See lib/nutrition.js's goalRowsToReseed.
+  async function reseedGoals(oldProfile, newProfile, opts) {
+    const rows = goalRowsToReseed(user.id, goalRows, contextFor(oldProfile, role), contextFor(newProfile, role), opts);
+    if (rows.length > 0) {
+      const { error } = await supabase.from("nutrient_goals").upsert(rows, { onConflict: "user_id,nutrient_key" });
+      if (error) throw error;
+    }
+    const { data } = await supabase.from("nutrient_goals").select("*").eq("user_id", user.id);
+    setGoalRows(data || []);
+    setGoalDrafts({});
+    return rows.length;
+  }
+
+  // ---------------- tentang aku (tanggal lahir + jenis kelamin) ----------------
+  async function saveAbout() {
+    setAboutMsg("");
+    const patch = { birth_date: aboutDraft.birth_date || null, sex: role === "mom" ? "female" : aboutDraft.sex || null };
+    if (patch.birth_date && patch.birth_date > todayISO()) { setAboutMsg("Tanggal lahir tidak boleh di masa depan."); return; }
+    setAboutSaving(true);
+    const { error } = await supabase.from("profiles").update(patch).eq("user_id", user.id);
+    if (error) { setAboutSaving(false); setAboutMsg(error.message); return; }
+    const next = { ...profileRow, ...patch };
+    try {
+      // Only targets still at the old AKG default follow the new age/sex —
+      // numbers the member set themselves are kept.
+      const changed = isPrenatal ? 0 : await reseedGoals(profileRow, next, { onlyUnedited: true });
+      setAboutMsg(changed > 0 ? `Tersimpan — ${changed} target gizi disesuaikan dengan AKG usiamu.` : "Tersimpan.");
+    } catch (e) { setAboutMsg(e.message); }
+    setProfileRow(next);
+    setAboutSaving(false);
+  }
+
+  // ---------------- mode pelacak gizi (Ibu) ----------------
+  async function saveMode() {
+    setModeError("");
+    const patch = { nutrition_mode: modeDraft, lactation_start: modeDraft === "lactation" ? (lactationDraft || null) : profileRow?.lactation_start || null };
+    setModeSaving(true);
+    const { error } = await supabase.from("profiles").update(patch).eq("user_id", user.id);
+    if (error) { setModeSaving(false); setModeError(familyErrorMessage(error)); return; }
+    const next = { ...profileRow, ...patch };
+    try { await reseedGoals({ ...profileRow, hpht }, { ...next, hpht }); } catch (e) { setModeError(e.message); }
+    setProfileRow(next);
+    setModeSaving(false);
+    member.reload();
+  }
+
+  // ---------------- menu ----------------
+  async function saveMenu() {
+    setMenuMsg("");
+    setMenuSaving(true);
+    const prefs = {};
+    MENU_ITEMS.forEach((m) => { if (!ALWAYS_ON.has(m.key)) prefs[m.key] = !!menuDraft[m.key]; });
+    const { error } = await supabase.from("profiles").update({ menu_prefs: prefs }).eq("user_id", user.id);
+    setMenuSaving(false);
+    if (error) { setMenuMsg(error.message); return; }
+    setMenuMsg("Tersimpan.");
+    member.reload();
+  }
+
+  // ---------------- preferensi karier ----------------
+  async function saveCareer() {
+    setCareerMsg("");
+    setCareerSaving(true);
+    const prefs = {
+      focus: careerDraft.focus.trim().slice(0, 500),
+      kinds: careerDraft.kinds.filter((k) => CAREER_KINDS.includes(k)),
+      locations: careerDraft.locations.trim().slice(0, 200),
+      cv_summary: careerDraft.cv_summary.trim().slice(0, 2000),
+    };
+    const { error } = await supabase.from("profiles").update({ career_prefs: prefs }).eq("user_id", user.id);
+    setCareerSaving(false);
+    setCareerMsg(error ? error.message : "Tersimpan. Pencarian harian berikutnya memakai preferensi ini.");
+  }
 
   // ---------------- nama ----------------
   async function saveName() {
@@ -335,7 +499,10 @@ export default function ProfilePage() {
   const bmiCat = bmiCategory(bmi);
 
   // ---------------- konfigurasi nutrisi ----------------
-  const effectiveGoals = useMemo(() => resolveEffectiveGoals(goalRows, trimester), [goalRows, trimester]);
+  const mode = effectiveMode(role, profileRow?.nutrition_mode);
+  const isPrenatal = mode === "prenatal";
+  const goalCtx = useMemo(() => contextFor({ ...(profileRow || {}), hpht }, role), [profileRow, hpht, role]);
+  const effectiveGoals = useMemo(() => resolveEffectiveGoals(goalRows, goalCtx), [goalRows, goalCtx]);
   const customGoalRows = useMemo(() => goalRows.filter((g) => !ALL_TRACKED_NUTRIENTS.includes(g.nutrient_key)), [goalRows]);
   const configuredCustomKeys = useMemo(() => new Set(customGoalRows.map((g) => g.nutrient_key)), [customGoalRows]);
   // Known extras not yet configured -- these are the add-candidates offered
@@ -507,7 +674,7 @@ export default function ProfilePage() {
   // day-nav-derived subset. Handles 0/1/2+ entries correctly: at 0 the panel
   // below shows an empty-state instead of this SVG at all; at 1,
   // wxPos/wyPos already center the lone point (no division by zero).
-  const canShowGainBand = !!(bmiCat && hpht && prePregWeightKg != null);
+  const canShowGainBand = !!(isPrenatal && bmiCat && hpht && prePregWeightKg != null);
   const weightTrendData = weightLogs.map((row) => {
     let expectedMinKg = null, expectedMaxKg = null;
     if (canShowGainBand) {
@@ -561,26 +728,15 @@ export default function ProfilePage() {
 
   return (
     <div className="wrap">
-      <div className="topbar">
-        <div className="topbar-left">
-          <div className="avatar">{(user?.email || "?").charAt(0).toUpperCase()}</div>
-          <span className="user-name">{user?.email}</span>
-        </div>
-        <div className="topbar-nav">
-          <Link href="/dashboard" className="nav-link"><Home size={19} /><span>Dashboard</span></Link>
-          <Link href="/dashboard/journal" className="nav-link"><NotebookText size={19} /><span>Jurnal</span></Link>
-          <Link href="/dashboard/chat" className="nav-link"><MessageCircle size={19} /><span>Chat</span></Link>
-          <Link href="/dashboard/profile" className="nav-link active"><User size={19} /><span>Profil</span></Link>
-        </div>
-        <button className="btn-ghost" onClick={handleLogout}>Keluar</button>
-      </div>
+      <AppNav member={member} onLogout={handleLogout} />
 
       <div className="bloom-header">
-        <p className="bloom-eyebrow">Profil · kehamilan</p>
+        <p className="bloom-eyebrow">Profil · {role ? ROLE_LABEL[role] : "keluarga"} · {MODE_LABEL[mode].toLowerCase()}</p>
         <h1 className="bloom-title">Profil</h1>
         <p className="bloom-sub">
-          Usia kehamilanmu dan daftar calon nama bayi — data pribadi yang jarang berubah, terpisah
-          dari pencatatan harian di Dashboard.
+          {isPrenatal
+            ? "Keluargamu, usia kehamilan, dan daftar calon nama bayi — data pribadi yang jarang berubah, terpisah dari pencatatan harian di Dashboard."
+            : "Keluargamu, data diri untuk target gizi, menu, dan preferensi Career radar — terpisah dari pencatatan harian di Dashboard."}
         </p>
       </div>
 
@@ -604,6 +760,193 @@ export default function ProfilePage() {
             </button>
           </div>
           {nameError && <div className="error-box"><AlertTriangle size={13} /> {nameError}</div>}
+        </div>
+
+        {/* Keluarga — anggota, kode undangan, keluar/hapus anggota */}
+        <div className="panel full">
+          <h2>
+            <Users size={18} /> Keluarga{member.family ? ` · ${member.family.name}` : ""}
+            <HelpTip label="Soal keluarga">
+              Setiap anggota punya akun dan data sendiri — menu makan, jurnal, dan Career radar
+              tidak bisa dilihat anggota lain. Yang dibagi cuma daftar anggota keluarga ini.
+              Bagikan kode undangan supaya anggota lain bisa bergabung.
+            </HelpTip>
+          </h2>
+          {member.family && (
+            <div className="invite-row">
+              <span className="invite-label">Kode undangan</span>
+              <code className="invite-code">{member.family.invite_code}</code>
+              <button className="btn-ghost" onClick={copyInviteCode}><Copy size={13} /> {codeCopied ? "Tersalin" : "Salin"}</button>
+              {member.isOwner && (
+                <ConfirmButton className="btn-ghost" onConfirm={regenerateCode} confirmLabel="Ya, buat baru"
+                  note="Kode lama tidak bisa dipakai lagi.">
+                  <RefreshCw size={13} /> Kode baru
+                </ConfirmButton>
+              )}
+            </div>
+          )}
+          <div className="family-roster">
+            {roster.map((m) => (
+              <div className="family-member" key={m.user_id}>
+                <div className="avatar small">{(m.name || m.email || "?").charAt(0).toUpperCase()}</div>
+                <div className="family-member-info">
+                  <div className="family-member-name">
+                    {m.name || m.email}{m.is_me ? " (kamu)" : ""}
+                  </div>
+                  <div className="family-member-meta">
+                    {ROLE_LABEL[m.role]}{m.is_owner ? " · pembuat keluarga" : ""}
+                  </div>
+                </div>
+                {member.isOwner && !m.is_me && (
+                  <ConfirmButton className="babyname-remove" title="Keluarkan dari keluarga"
+                    confirmLabel="Ya, keluarkan" onConfirm={() => removeMember(m.user_id)}>
+                    <X size={15} />
+                  </ConfirmButton>
+                )}
+              </div>
+            ))}
+          </div>
+          {familyError && <div className="error-box"><AlertTriangle size={13} /> {familyError}</div>}
+          <div className="manual-form-actions" style={{ marginTop: 12 }}>
+            <ConfirmButton className="manual-form-cancel" onConfirm={leaveFamily} confirmLabel="Ya, keluar"
+              note={member.isOwner && roster.length > 1 ? "Kepemilikan pindah ke anggota terlama." : "Datamu tetap tersimpan."}>
+              Keluar dari keluarga
+            </ConfirmButton>
+          </div>
+        </div>
+
+        {/* Tentang aku — tanggal lahir & jenis kelamin untuk target AKG 2019 */}
+        <div className="panel full">
+          <h2>
+            <UserRound size={18} /> Tentang aku
+            <HelpTip label="Kenapa ini dibutuhkan">
+              Dipakai untuk memilih target gizi harian dari AKG 2019 (Permenkes 28/2019) sesuai
+              kelompok usia dan jenis kelaminmu — kebutuhan anak 8 tahun jauh berbeda dengan orang
+              dewasa. Target yang sudah kamu ubah sendiri tidak ikut berubah.
+            </HelpTip>
+          </h2>
+          <div className="manual-form-row">
+            <label className="extra-nutrient-label" style={{ flexBasis: "100%" }}>Tanggal lahir</label>
+            <input type="date" value={aboutDraft.birth_date} max={todayISO()}
+              onChange={(e) => setAboutDraft((d) => ({ ...d, birth_date: e.target.value }))} />
+          </div>
+          {role !== "mom" && (
+            <div className="choice-row" style={{ marginTop: 10 }}>
+              {[["male", "Laki-laki"], ["female", "Perempuan"]].map(([key, label]) => (
+                <button key={key} type="button" className={`choice-btn ${aboutDraft.sex === key ? "active" : ""}`}
+                  onClick={() => setAboutDraft((d) => ({ ...d, sex: key }))}>{label}</button>
+              ))}
+            </div>
+          )}
+          <div className="manual-form-actions">
+            <button className="manual-form-save" onClick={saveAbout} disabled={aboutSaving}>
+              {aboutSaving ? "Menyimpan…" : "Simpan"}
+            </button>
+          </div>
+          {aboutMsg && <p className="format-hint">{aboutMsg}</p>}
+        </div>
+
+        {/* Mode pelacak gizi — khusus Ibu: kehamilan → menyusui → reguler */}
+        {role === "mom" && (
+          <div className="panel full">
+            <h2>
+              <HeartPulse size={18} /> Mode pelacak gizi
+              <HelpTip label="Soal mode">
+                Kehamilan memakai target per trimester (seperti sebelumnya). Menyusui dan Reguler
+                memakai AKG 2019 sesuai usiamu — Menyusui ditambah kebutuhan ibu menyusui (6 bulan
+                pertama / kedua, dari tanggal lahir bayi). Saat ganti mode, target nutrisi tetap
+                disetel ulang ke angka bawaan mode baru; nutrisi kustom dan semua catatan lama tetap ada.
+              </HelpTip>
+            </h2>
+            <div className="choice-row">
+              {NUTRITION_MODES.map((m) => (
+                <button key={m} type="button" className={`choice-btn ${modeDraft === m ? "active" : ""}`}
+                  onClick={() => setModeDraft(m)}>{MODE_LABEL[m]}</button>
+              ))}
+            </div>
+            {modeDraft === "lactation" && (
+              <div className="manual-form-row">
+                <label className="extra-nutrient-label" style={{ flexBasis: "100%" }}>Tanggal lahir bayi</label>
+                <input type="date" value={lactationDraft} max={todayISO()} onChange={(e) => setLactationDraft(e.target.value)} />
+              </div>
+            )}
+            {modeError && <div className="error-box"><AlertTriangle size={13} /> {modeError}</div>}
+            <div className="manual-form-actions">
+              {modeDraft !== mode ? (
+                <ConfirmButton className="manual-form-save" onConfirm={saveMode} confirmLabel={`Ya, ganti ke ${MODE_LABEL[modeDraft]}`}
+                  note="Target nutrisi tetap akan disetel ulang.">
+                  {modeSaving ? "Menyimpan…" : `Ganti ke mode ${MODE_LABEL[modeDraft]}`}
+                </ConfirmButton>
+              ) : modeDraft === "lactation" && lactationDraft !== (profileRow?.lactation_start || "") ? (
+                <button className="manual-form-save" onClick={saveMode} disabled={modeSaving}>
+                  {modeSaving ? "Menyimpan…" : "Simpan tanggal lahir bayi"}
+                </button>
+              ) : (
+                <p className="format-hint" style={{ margin: 0 }}>Mode sekarang: <strong>{MODE_LABEL[mode]}</strong></p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Menu — item navigasi yang tampil untuk anggota ini */}
+        <div className="panel full">
+          <h2>
+            <LayoutGrid size={18} /> Menu
+            <HelpTip>Pilih fitur yang mau kamu pakai. Profil selalu tampil karena pengaturan ada di sini.</HelpTip>
+          </h2>
+          <div className="menu-toggle-list">
+            {MENU_ITEMS.map((m) => (
+              <label key={m.key} className={`menu-toggle ${ALWAYS_ON.has(m.key) ? "locked" : ""}`}>
+                <input type="checkbox" checked={ALWAYS_ON.has(m.key) || !!menuDraft[m.key]} disabled={ALWAYS_ON.has(m.key)}
+                  onChange={(e) => setMenuDraft((d) => ({ ...d, [m.key]: e.target.checked }))} />
+                <span>{m.key === "career" ? "Career radar" : m.label}</span>
+              </label>
+            ))}
+          </div>
+          <div className="manual-form-actions">
+            <button className="manual-form-save" onClick={saveMenu} disabled={menuSaving}>{menuSaving ? "Menyimpan…" : "Simpan menu"}</button>
+          </div>
+          {menuMsg && <p className="format-hint">{menuMsg}</p>}
+        </div>
+
+        {/* Preferensi Career radar — dipakai pencarian harian + draf surat lamaran */}
+        <div className="panel full">
+          <h2>
+            <Briefcase size={18} /> Preferensi Career radar
+            <HelpTip label="Soal pencarian harian">
+              Tiap pagi (06:30 WIB) Bloom mencari lowongan, beasiswa, dan program baru sesuai fokus
+              di sini, lalu menambahkannya ke Career radar-mu. Ringkasan CV dipakai untuk membuat
+              draf surat lamaran. Bloom tidak pernah melamar atas namamu.
+            </HelpTip>
+          </h2>
+          <label className="extra-nutrient-label">Fokus pencarian</label>
+          <textarea className="profile-textarea" rows={3} maxLength={500} value={careerDraft.focus}
+            placeholder={role === "kid" ? "mis. beasiswa SMP/SMA, olimpiade sains, lomba coding pelajar" : "mis. remote Machine Learning Engineer, beasiswa S2 data science"}
+            onChange={(e) => setCareerDraft((d) => ({ ...d, focus: e.target.value }))} />
+          <label className="extra-nutrient-label">Jenis</label>
+          <div className="choice-row">
+            {CAREER_KINDS.map((k) => {
+              const on = careerDraft.kinds.includes(k);
+              return (
+                <button key={k} type="button" className={`choice-btn ${on ? "active" : ""}`}
+                  onClick={() => setCareerDraft((d) => ({ ...d, kinds: on ? d.kinds.filter((x) => x !== k) : [...d.kinds, k] }))}>
+                  {CAREER_KIND_LABEL[k]}
+                </button>
+              );
+            })}
+          </div>
+          <label className="extra-nutrient-label">Lokasi</label>
+          <input className="profile-input" type="text" maxLength={200} value={careerDraft.locations}
+            placeholder="mis. Indonesia, remote APAC/EU"
+            onChange={(e) => setCareerDraft((d) => ({ ...d, locations: e.target.value }))} />
+          <label className="extra-nutrient-label">Ringkasan CV (untuk draf surat lamaran)</label>
+          <textarea className="profile-textarea" rows={4} maxLength={2000} value={careerDraft.cv_summary}
+            placeholder="Pengalaman, pendidikan, pencapaian utama…"
+            onChange={(e) => setCareerDraft((d) => ({ ...d, cv_summary: e.target.value }))} />
+          <div className="manual-form-actions">
+            <button className="manual-form-save" onClick={saveCareer} disabled={careerSaving}>{careerSaving ? "Menyimpan…" : "Simpan preferensi"}</button>
+          </div>
+          {careerMsg && <p className="format-hint">{careerMsg}</p>}
         </div>
 
         {/* Notifikasi — Web Push (lihat lib/push.js + app/api/cron/reminders) */}
@@ -647,6 +990,7 @@ export default function ProfilePage() {
           )}
         </div>
 
+        {isPrenatal && (<>
         {/* Usia kehamilan (dari HPHT) + progress tracker */}
         <div className="panel full">
           <h2>
@@ -762,6 +1106,8 @@ export default function ProfilePage() {
           </div>
         </div>
 
+        </>)}
+
         {/* Berat badan — consolidated section (moved here from Dashboard,
             redesigned per a reference app the user shared: a featured stat
             card, a static start/change/now range bar, a daily trend, and a
@@ -819,7 +1165,7 @@ export default function ProfilePage() {
             </div>
           )}
 
-          {!(prePregWeightKg && heightCm) ? (
+          {isPrenatal && (!(prePregWeightKg && heightCm) ? (
             <p className="format-hint">
               <AlertTriangle size={14} />
               <span>
@@ -847,7 +1193,7 @@ export default function ProfilePage() {
                 </p>
               )}
             </div>
-          )}
+          ))}
 
           {weightLogs.length >= 2 && firstWeightRow && latestWeightRow && (
             <div className="weight-range-bar">
@@ -1116,6 +1462,7 @@ export default function ProfilePage() {
           </div>
         </div>
 
+        {isPrenatal && (<>
         {/* Calon nama bayi */}
         <div className="panel full">
           <h2>Tambah calon nama</h2>
@@ -1187,15 +1534,16 @@ export default function ProfilePage() {
             })
           )}
         </div>
+        </>)}
       </div>
 
-      <p className="disclaimer">
+      {isPrenatal && <p className="disclaimer">
         Usia kehamilan cuma perkiraan kalender (aturan Naegele: HPHT + 280 hari), bukan pengganti
         perhitungan USG dokter. Daftar calon nama bersifat pribadi dan cuma bisa diakses lewat
         akunmu — cocok buat brainstorming nama bareng pasangan sebelum diputuskan. Target kenaikan
         berat badan mengikuti panduan umum IOM (2009) berdasarkan BMI sebelum hamil, cuma berlaku
         untuk kehamilan satu janin, dan juga bukan anjuran medis personal.
-      </p>
+      </p>}
     </div>
   );
 }

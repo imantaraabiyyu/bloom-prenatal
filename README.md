@@ -1,4 +1,21 @@
-# Bloom — Pelacak Gizi Kehamilan (Next.js + Supabase)
+# Bloom — Tumbuh Bersama Keluarga (Next.js + Supabase)
+
+Bloom dipakai bersama keluarga: Ibu, Ayah, dan Anak masing-masing punya akun
+sendiri dalam satu **grup keluarga** (gabung lewat kode undangan), dengan menu
+masing-masing:
+
+- **Pelacak gizi** untuk semua anggota — mode **Kehamilan** (target per
+  trimester, khusus Ibu), **Menyusui** (khusus Ibu), atau **Reguler** (AKG 2019,
+  Permenkes 28/2019, sesuai usia & jenis kelamin — Ayah, Anak, dan Ibu setelah
+  melahirkan).
+- **Penghitung tendangan** (khusus Ibu di mode Kehamilan) — sentuh gambar kaki
+  tiap kali si kecil bergerak; target Buku KIA minimal 10 gerakan dalam 2 jam
+  (dianjurkan mulai usia 28 minggu). Riwayat, grafik 7 hari, dan pengingat
+  pukul 19:00 kalau hari itu belum menghitung.
+- **Jurnal**, **Chat gizi AI** (gaya bicaranya ikut mode/usia), dan
+  **Career radar** — daftar lowongan kerja, beasiswa, dan program yang dicari
+  otomatis tiap pagi sesuai preferensi tiap anggota.
+- Data tiap anggota tetap privat; yang dibagi cuma daftar anggota keluarga.
 
 Versi ini pakai **login/register beneran** (Supabase Auth) dan **database Postgres**
 (Supabase) — jadi datamu tersinkron di semua perangkat, bukan cuma tersimpan di
@@ -20,12 +37,26 @@ pribadi/keluarga, dan tetap di-deploy ke Vercel.
 2. Copy-paste seluruh isi file `supabase/schema.sql` yang ada di folder ini.
 3. Klik **Run**. Ini akan membuat tabel-tabel (`profiles`, `meals`, `vitamins`,
    `vitamin_checks`, `journal_entries`, `journal_attachments`, `baby_names`,
-   `chat_messages`, `weight_logs`) lengkap dengan Row Level Security — jadi tiap pengguna
+   `chat_messages`, `weight_logs`, `families`, `family_members`, `career_opportunities`,
+   `career_runs`, …) lengkap dengan Row Level Security — jadi tiap pengguna
    hanya bisa lihat & ubah datanya sendiri — **dan** sebuah Storage bucket
    privat `journal-media` (untuk foto/video/voice note di jurnal) dengan batas
    45MB per file dan RLS yang sama (per-pemilik). Aman dijalankan ulang kalau
    nanti ada update skema — tabel & bucket yang sudah ada tidak akan
    tertimpa/hilang datanya.
+
+> **Update ke versi keluarga (database yang sudah ada):** jangan jalankan ulang
+> seluruh file (bagian-bagian lama memakai `create policy` tanpa `if not exists`
+> dan akan error). Jalankan **hanya** bagian mulai dari baris
+> `-- ================= FAMILY GROUPS (keluarga) =================` sampai akhir
+> file — bagian itu aman dijalankan ulang. Profil yang sudah ada otomatis
+> tetap di mode Kehamilan. Setelah itu, saat login berikutnya tiap akun diminta
+> membuat keluarga (dapat kode undangan) atau bergabung dengan kode.
+>
+> **Update penghitung tendangan:** kalau bagian FAMILY GROUPS sudah pernah
+> dijalankan, cukup jalankan bagian mulai dari baris
+> `-- 18) Kick counter (penghitung tendangan)` sampai akhir file (aman
+> dijalankan ulang). Menjalankan seluruh bagian FAMILY GROUPS lagi juga aman.
 
 ### 3. Ambil API key
 
@@ -128,7 +159,8 @@ tidak terpengaruh.
 Bloom bisa kirim 4 pengingat lewat Web Push tiap hari (jam WIB): **07:00**
 pagi (sapaan + semangat/fakta kehamilan), **12:00** siang (ajakan makan siang
 + fakta gizi), **19:00** malam (cuma kalau menu atau vitamin hari itu belum
-dicatat), dan **21:30** menjelang tidur (pengingat istirahat + afirmasi).
+dicatat — atau, untuk Ibu di mode Kehamilan mulai minggu ke-28, belum
+menghitung tendangan hari itu), dan **21:30** menjelang tidur (pengingat istirahat + afirmasi).
 Diaktifkan per pengguna lewat tombol di tab **Profil**.
 
 Ini murni web push bawaan browser (VAPID) — bukan lewat layanan pihak ketiga
@@ -167,12 +199,19 @@ jalan tanpa langkah tambahan itu.
 5. Deploy ke Vercel (lihat bagian **Deploy ke Vercel** di bawah) — jadwal
    crons di `vercel.json` otomatis aktif begitu project live.
 
-**Cek batas plan Vercel-mu:** ada 4 cron job terpisah di `vercel.json` (satu
-per jam pengingat). Plan gratis (Hobby) Vercel membatasi jumlah cron job per
+**Cek batas plan Vercel-mu:** ada 5 cron job terpisah di `vercel.json` (satu
+per jam pengingat, plus pencarian Career radar 06:30 WIB — `/api/cron/career`).
+Plan gratis (Hobby) Vercel membatasi jumlah cron job per
 project dan frekuensinya — angka pastinya bisa berubah dari waktu ke waktu,
-jadi cek dulu di dashboard Vercel-mu sebelum deploy. Kalau 4 tidak muat di
+jadi cek dulu di dashboard Vercel-mu sebelum deploy. Kalau 5 tidak muat di
 plan-mu, pilihannya: gabung beberapa slot jadi satu jadwal, atau upgrade ke
 Pro.
+
+**Career radar** butuh `GEMINI_API_KEY` yang valid (pencarian memakai Gemini +
+Google Search). Tanpa key, pencarian harian cuma mencatat error di
+`career_runs` per anggota dan Career radar tetap bisa diisi manual. Uji di lokal
+dengan `npm run cron:local -- "career?force=1"` (`force=1` = cari lagi walaupun
+hari ini sudah pernah dicari).
 
 Tanpa `GEMINI_API_KEY` diisi, notifikasinya tetap terkirim — kalimat
 tambahannya jatuh ke daftar kalimat afirmasi/fakta statis di
@@ -218,6 +257,38 @@ npm run dev
 
 Buka `http://localhost:3000`.
 
+## Local development dengan Docker (hot reload + Supabase lokal)
+
+Menjalankan app di Docker dengan hot reload, terhubung ke **Supabase lokal**
+(bukan project Supabase online-mu) — jadi perubahan skema/RLS bisa dicoba
+tanpa menyentuh data asli.
+
+Butuh: Docker (Docker Desktop, Colima, atau OrbStack) dan Node.js (untuk
+`npx supabase`).
+
+```
+npm install
+npm run dev:up        # supabase start → tulis .env.docker → docker compose up
+```
+
+- App: `http://localhost:3000` — edit file apa pun, halaman reload sendiri.
+- Supabase Studio (lihat/ubah tabel): `http://127.0.0.1:54323`
+- Email lokal (Mailpit): `http://127.0.0.1:54324`
+- Database lokal dibuat dari `supabase/schema.sql` + data demo
+  `supabase/seed.local.sql` (akun demo ada di komentar file itu).
+- `npm run db:reset` — hapus & buat ulang database lokal dari kedua file itu
+  (jalankan setelah mengubah `schema.sql`).
+- `npm run cron:local -- reminders morning` / `npm run cron:local -- career` —
+  Vercel cron tidak jalan di lokal, jadi panggil manual.
+- `npm run dev:down` — matikan container app + Supabase lokal (data lokal
+  tetap tersimpan di Docker volume).
+
+Kunci Supabase diambil otomatis dari Supabase lokal (`scripts/docker-env.sh`
+→ `.env.docker`, tidak di-commit). Kunci lain (Gemini, VAPID, CRON_SECRET)
+disalin dari `.env.local` — isi `GEMINI_API_KEY` di `.env.local` kalau mau
+mencoba fitur AI (chat, Career radar) di lokal, lalu jalankan ulang
+`npm run dev:up`.
+
 ## Deploy ke Vercel (gratis)
 
 **Lewat GitHub (disarankan):**
@@ -251,11 +322,20 @@ app/
   dashboard/page.js       → dashboard utama (rings, checklist vitamin, tren, riwayat)
   dashboard/journal/page.js → jurnal harian (catatan + mood + foto/video/voice note,
                                transkrip AI dari voice note sebelum catatan disimpan)
-  dashboard/chat/page.js  → chat gizi AI (kirim foto makanan, dapat analisis + insight,
-                             riwayat chat tersimpan, "Simpan ke Dashboard" per hasil analisis)
-  dashboard/profile/page.js → profil kehamilan: nama, usia kehamilan/HPL dari HPHT, daftar
-                               calon nama bayi (favorit, gender, catatan/arti), dan panel
-                               notifikasi push
+  dashboard/chat/page.js  → chat gizi AI layar penuh (kirim foto makanan/label, hasil
+                             analisis jadi kartu gizi + "Simpan ke menu hari ini", riwayat
+                             sesi, salin pesan, saran pertanyaan sesuai mode)
+  dashboard/profile/page.js → profil: nama, keluarga (anggota + kode undangan), tanggal
+                               lahir & jenis kelamin (untuk AKG), mode gizi (Ibu), menu,
+                               preferensi Career radar, notifikasi, berat badan, konfigurasi
+                               nutrisi; usia kehamilan/HPL & calon nama bayi di mode Kehamilan
+  dashboard/kicks/page.js → penghitung tendangan (Ibu, mode Kehamilan): tombol kaki,
+                               cincin 2 jam (30/60/90 menit), batalkan tap, riwayat, grafik
+                               7 hari, catatan per sesi — dibuka dari kartu di Dashboard
+  dashboard/career/page.js → Career radar: daftar peluang pribadi (deadline, status,
+                               catatan, draf surat lamaran AI, tambah manual)
+  onboarding/page.js      → buat keluarga atau gabung pakai kode undangan (sekali, untuk
+                             akun yang belum punya keluarga)
   api/nutrition-chat/route.js → proxy terautentikasi ke Gemini API buat chat, dialirkan
                                  sebagai newline-delimited JSON (balasan Bloom muncul
                                  progresif) — tidak menyentuh database, client yang
@@ -266,9 +346,16 @@ app/
                                  (RLS biasa, bukan service role)
   api/cron/reminders/route.js → pengirim 4 pengingat harian (dipicu oleh vercel.json's
                                  crons, dilindungi CRON_SECRET) — satu route, dibedakan
-                                 lewat query ?kind=morning|lunch|dinner|night
+                                 lewat query ?kind=morning|lunch|dinner|night; isinya ikut
+                                 mode gizi tiap anggota
+  api/cron/career/route.js → pencarian Career radar harian 06:30 WIB (Gemini + Google
+                              Search) per anggota, dilindungi CRON_SECRET
+  api/career/letter/route.js → draf surat lamaran AI untuk satu item Career radar milik
+                                pengguna sendiri (RLS biasa)
   globals.css             → tema visual (dark plum)
 components/
+  AppNav.js              → topbar/bottom-bar bersama semua halaman dashboard, cuma
+                            menampilkan menu milik anggota itu
   ConfirmButton.js       → tombol hapus dengan konfirmasi inline "[Ya, hapus] [Batal]"
                             (dipakai semua tombol ✕ hapus di seluruh app, ganti native confirm())
   ServiceWorkerRegister.js → daftarkan public/sw.js sekali saat app dimuat (dirender dari
@@ -279,7 +366,20 @@ lib/
                             (bukan service role — cuma buat mengecek "siapa yang chat/transkrip")
   supabaseAdmin.js       → koneksi service-role (bypass RLS) -- CUMA dipakai
                             api/cron/reminders/route.js, jangan diimpor dari kode client
-  nutrition.js           → target gizi per trimester, parser CSV, dll
+  nutrition.js           → target gizi per trimester, resolveEffectiveGoals (per mode),
+                            parser CSV, dll
+  akg.js                 → tabel AKG 2019 (Permenkes 28/2019) + tambahan menyusui, target
+                            default mode Reguler/Menyusui
+  family.js              → peran, menu per anggota, aturan mode (Kehamilan/Menyusui khusus
+                            Ibu), kode undangan
+  useMember.js           → hook client: sesi + profil + keluarga + menu, plus redirect
+                            (/login, /onboarding, halaman yang tidak ada di menu)
+  kicks.js               → logika murni penghitung tendangan (aturan Buku KIA 10 gerakan
+                            dalam 2 jam, ulangi, 12 jam → faskes; ringkasan, grafik 7 hari)
+  chatFormat.js          → tampilan chat: markdown aman (tebal/daftar), chip gizi, label
+                            hari & jam, saran pertanyaan per mode
+  career.js              → logika murni Career radar (deadline, filter, dedupe, sanitasi
+                            hasil pencarian, prompt)
   pregnancy.js           → usia kehamilan/HPL dari HPHT (Naegele's rule), dihitung bukan disimpan
   journal.js             → daftar mood + konstanta lampiran jurnal (limit ukuran/jumlah file)
   gemini.js              → semua panggilan ke Gemini API: chat, transkrip voice note jurnal,
@@ -298,7 +398,9 @@ public/
   manifest.json           → PWA manifest (nama, ikon, display standalone)
   sw.js                   → service worker: terima push, buka app saat notifikasi diklik
   icons/                  → ikon PWA (placeholder polos, gampang diganti brandingnya)
-vercel.json               → jadwal 4 cron pengingat harian (WIB, lihat bagian 6 di atas)
+vercel.json               → jadwal 4 cron pengingat harian + 1 cron Career radar (WIB)
+Dockerfile.local, docker-compose.yml, scripts/ → local dev dengan hot reload (lihat
+                            "Local development dengan Docker")
 ```
 
 ## Testing

@@ -3,6 +3,8 @@ import { getSupabaseServerClient } from "@/lib/supabaseServer";
 import { streamNutritionChatTurn, isGeminiBusyError, GEMINI_BUSY_MESSAGE } from "@/lib/gemini";
 import { ALL_TRACKED_NUTRIENTS, groupLimitTotalsByUser, mergeUserTotals, resolveEffectiveGoals, todayISOInTimeZone } from "@/lib/nutrition";
 import { trimesterForDate } from "@/lib/pregnancy";
+import { nutritionContextFor } from "@/lib/akg";
+import { effectiveMode, chatPersonaFor } from "@/lib/family";
 
 // This app's only backend route: a thin, authenticated proxy in front of the
 // Gemini API for the in-app nutrition chat (app/dashboard/chat/page.js). It
@@ -73,16 +75,25 @@ async function fetchDailyNutrientTotals(supabase, userId, date) {
 // fetchDailyNutrientTotals above -- a failure here just means Gemini falls
 // back to today's global TARGETS/LIMITS defaults (resolveEffectiveGoals's
 // own fallback) instead of this user's own configured goals.
+//
+// Also returns which chat persona to use (prenatal / breastfeeding / adult /
+// child, see lib/family.js's chatPersonaFor) -- from the same profile row,
+// so a dad or kid never gets the "ibu hamil" prompt.
 async function fetchEffectiveGoals(supabase, userId, today) {
-  const [{ data: profile }, { data: goalRows }] = await Promise.all([
-    supabase.from("profiles").select("hpht").eq("user_id", userId).maybeSingle(),
+  const [{ data: profile }, { data: goalRows }, { data: membership }] = await Promise.all([
+    supabase.from("profiles").select("hpht, nutrition_mode, birth_date, sex, lactation_start").eq("user_id", userId).maybeSingle(),
     supabase.from("nutrient_goals").select("*").eq("user_id", userId),
+    supabase.from("family_members").select("role").eq("user_id", userId).maybeSingle(),
   ]);
   // Same "always give trimesterForDate a real date" discipline as
   // app/dashboard/page.js's own `trimesterForDate(hpht, currentDate ||
   // todayISO())` -- `today` here is client-supplied and can be missing.
-  const trimester = trimesterForDate(profile?.hpht || null, today || todayISOInTimeZone("Asia/Jakarta"));
-  return resolveEffectiveGoals(goalRows || [], trimester);
+  const day = today || todayISOInTimeZone("Asia/Jakarta");
+  const role = membership?.role || null;
+  const mode = effectiveMode(role, profile?.nutrition_mode);
+  const ctx = nutritionContextFor({ ...(profile || {}), nutrition_mode: mode }, role, day);
+  const goals = resolveEffectiveGoals(goalRows || [], mode === "prenatal" ? trimesterForDate(profile?.hpht || null, day) : ctx);
+  return { effectiveGoals: goals, persona: chatPersonaFor(ctx) };
 }
 
 export async function POST(request) {
@@ -131,8 +142,9 @@ export async function POST(request) {
   // back to today's global TARGETS/LIMITS defaults for this turn
   // (resolveEffectiveGoals's own fallback), never blocks the chat turn.
   let effectiveGoals = null;
+  let persona;
   try {
-    effectiveGoals = await fetchEffectiveGoals(supabase, user.id, todayParam);
+    ({ effectiveGoals, persona } = await fetchEffectiveGoals(supabase, user.id, todayParam));
   } catch (e) {
     console.error("nutrition-chat effective-goals fetch error:", e);
   }
@@ -142,7 +154,7 @@ export async function POST(request) {
     async start(controller) {
       const send = (obj) => controller.enqueue(encoder.encode(JSON.stringify(obj) + "\n"));
       try {
-        const result = await streamNutritionChatTurn({ message, image, history, dailyLimitTotals, effectiveGoals }, (delta) => {
+        const result = await streamNutritionChatTurn({ message, image, history, dailyLimitTotals, effectiveGoals, persona }, (delta) => {
           send({ type: "delta", text: delta });
         });
         send({ type: "done", result });
