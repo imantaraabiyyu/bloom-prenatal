@@ -218,6 +218,38 @@ npm run dev
 
 Buka `http://localhost:3000`.
 
+## Local development dengan Docker (hot reload + Supabase lokal)
+
+Menjalankan app di Docker dengan hot reload, terhubung ke **Supabase lokal**
+(bukan project Supabase online-mu) — jadi perubahan skema/RLS bisa dicoba
+tanpa menyentuh data asli.
+
+Butuh: Docker (Docker Desktop, Colima, atau OrbStack) dan Node.js (untuk
+`npx supabase`).
+
+```
+npm install
+npm run dev:up        # supabase start → tulis .env.docker → docker compose up
+```
+
+- App: `http://localhost:3000` — edit file apa pun, halaman reload sendiri.
+- Supabase Studio (lihat/ubah tabel): `http://127.0.0.1:54323`
+- Email lokal (Mailpit): `http://127.0.0.1:54324`
+- Database lokal dibuat dari `supabase/schema.sql` + data demo
+  `supabase/seed.local.sql` (akun demo ada di komentar file itu).
+- `npm run db:reset` — hapus & buat ulang database lokal dari kedua file itu
+  (jalankan setelah mengubah `schema.sql`).
+- `npm run cron:local -- reminders morning` / `npm run cron:local -- career` —
+  Vercel cron tidak jalan di lokal, jadi panggil manual.
+- `npm run dev:down` — matikan container app + Supabase lokal (data lokal
+  tetap tersimpan di Docker volume).
+
+Kunci Supabase diambil otomatis dari Supabase lokal (`scripts/docker-env.sh`
+→ `.env.docker`, tidak di-commit). Kunci lain (Gemini, VAPID, CRON_SECRET)
+disalin dari `.env.local` — isi `GEMINI_API_KEY` di `.env.local` kalau mau
+mencoba fitur AI (chat, Career radar) di lokal, lalu jalankan ulang
+`npm run dev:up`.
+
 ## Deploy ke Vercel (gratis)
 
 **Lewat GitHub (disarankan):**
