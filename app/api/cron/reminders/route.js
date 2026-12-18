@@ -8,6 +8,7 @@ import {
   pickFallbackNudge, pickMealFactFallback, sumReminderResults, buildLimitWarningClause,
   WEIGHT_NUDGE_TEXT, buildCareerClause,
 } from "@/lib/reminderLogic";
+import { needsKickReminder } from "@/lib/kicks";
 import { effectiveMode, resolveMenu } from "@/lib/family";
 import { nutritionContextFor, ageInYears } from "@/lib/akg";
 import { todayISOInTimeZone, ALL_TRACKED_NUTRIENTS, groupLimitTotalsByUser, mergeUserTotals, exceededGoalLabels, resolveEffectiveGoals } from "@/lib/nutrition";
@@ -27,7 +28,9 @@ const MEAL_FACT_HISTORY_WINDOW_DAYS = 6;
 
 // The one scheduled sender behind all 4 daily slots (see vercel.json):
 //   07:00 WIB morning (unconditional), 12:00 WIB lunch (unconditional),
-//   19:00 WIB dinner (only if meal and/or vitamin isn't logged yet today),
+//   19:00 WIB dinner (only if meal and/or vitamin isn't logged yet today,
+//     a daily limit is exceeded, or -- mom, prenatal, week 28+ -- no kick
+//     counter session yet today),
 //   21:30 WIB night (unconditional).
 // One shared route dispatched by `?kind=` instead of 4 near-duplicate files
 // -- only "what content does this slot send" differs; fetching
@@ -122,9 +125,16 @@ export async function GET(request) {
   // Who has a vitamin catalog at all -- a member who never added a vitamin
   // (most dads/kids) shouldn't be told "belum minum vitamin" every night.
   let usersWithVitamins = new Set();
+  // Who already started a kick counter session today (mom, prenatal mode)
+  // -- the dinner push reminds the rest from week 28 (lib/kicks.js).
+  let kickedUserIds = new Set();
   if (kind === "dinner") {
-    const { data: vitaminOwners } = await supabase.from("vitamins").select("user_id").in("user_id", userIds);
+    const [{ data: vitaminOwners }, { data: kickRows }] = await Promise.all([
+      supabase.from("vitamins").select("user_id").in("user_id", userIds),
+      supabase.from("kick_sessions").select("user_id").eq("date", today).in("user_id", userIds),
+    ]);
     usersWithVitamins = distinctUserIds(vitaminOwners);
+    kickedUserIds = distinctUserIds(kickRows);
     // ALL_TRACKED_NUTRIENTS, not just the fixed 5 LIMIT_ORDER columns --
     // which of these count as a "limit" is per-user now (resolveEffectiveGoals),
     // so every tracked column needs summing; exceededGoalLabels below decides
@@ -280,11 +290,12 @@ export async function GET(request) {
       // Both already logged AND no daily limit exceeded -- nothing to nudge
       // about. A user who logged everything but went over a limit still
       // gets a heads-up (the `exceededLabels.length === 0` clause is new).
-      if (!missingMeal && !missingVitamin && exceededLabels.length === 0) return { sent: 0, pruned: 0, skipped: 1 };
+      const missingKick = needsKickReminder({ mode, weeks, countedToday: kickedUserIds.has(userId) });
+      if (!missingMeal && !missingVitamin && !missingKick && exceededLabels.length === 0) return { sent: 0, pruned: 0, skipped: 1 };
       let nudge;
       try { nudge = await generateDailyNudge(nudgeArgs); }
       catch { nudge = pickFallbackNudge(`${userId}:${today}:dinner`, mode); }
-      body = buildReminderBody({ missingMeal, missingVitamin, nudge, name, limitWarning: buildLimitWarningClause(exceededLabels) });
+      body = buildReminderBody({ missingMeal, missingVitamin, missingKick, nudge, name, limitWarning: buildLimitWarningClause(exceededLabels) });
     } else if (kind === "morning" || kind === "night") {
       let nudge;
       try { nudge = await generateDailyNudge(nudgeArgs); }
