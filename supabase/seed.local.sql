@@ -7,7 +7,7 @@
 --   dad@bloom.local  — dad, regular mode, Career radar with 4 scholarships
 --   kid@bloom.local  — kid (born 2013), regular mode, school-level career focus
 --   solo@bloom.local — no family yet (to try the onboarding screen)
--- Family invite code: DEMO42
+-- Family invite code: DEMA24
 
 do $$
 declare
@@ -52,7 +52,7 @@ insert into public.profiles (user_id, name, nutrition_mode, hpht, birth_date, se
 on conflict (user_id) do nothing;
 
 insert into public.families (id, name, invite_code, owner_id) values
-  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Keluarga Demo', 'DEMO42', '11111111-1111-1111-1111-111111111111')
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Keluarga Demo', 'DEMA24', '11111111-1111-1111-1111-111111111111')
 on conflict (id) do nothing;
 
 insert into public.family_members (family_id, user_id, role, joined_at) values
