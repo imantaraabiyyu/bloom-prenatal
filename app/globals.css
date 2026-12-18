@@ -729,3 +729,43 @@ button, input { font-family: inherit; }
 .menu-toggle.locked { color: var(--text-dimmer); cursor: default; }
 .profile-textarea, .profile-input { width: 100%; box-sizing: border-box; margin-bottom: 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(243,237,233,0.14); background: rgba(0,0,0,0.2); color: var(--text); font: inherit; font-size: 14px; resize: vertical; }
 .profile-textarea:focus, .profile-input:focus { outline: none; border-color: var(--accent); }
+
+/* ---------- Career radar ---------- */
+.career-run { margin: 10px 0 0; font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: var(--text-dimmer); }
+.career-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 18px; }
+.career-stat { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border-radius: 16px; background: var(--panel); border: 1px solid var(--panel-border); font-size: 12.5px; color: var(--text-dim); min-width: 0; }
+.career-stat span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.career-stat-num { font-family: 'Fraunces', serif; font-size: 34px; font-weight: 500; line-height: 1.1; color: var(--text); }
+.career-stat.hot .career-stat-num { color: var(--accent); }
+.career-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
+.career-tabs { margin: 0; }
+.career-tabs .choice-btn { flex: 0 0 auto; }
+.career-selects { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.career-add-btn { display: inline-flex; align-items: center; gap: 6px; }
+.career-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; }
+.career-list { display: flex; flex-direction: column; gap: 12px; }
+.career-item { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 0 18px; padding: 18px; border-radius: 18px; background: var(--panel); border: 1px solid var(--panel-border); }
+.career-days { display: flex; flex-direction: column; }
+.career-days-num { font-family: 'Fraunces', serif; font-size: 52px; font-weight: 500; line-height: 1; color: var(--text); }
+.career-days.urgent .career-days-num { color: var(--rose); }
+.career-days-unit { font-size: 12px; color: var(--text-dimmer); margin-top: 4px; }
+.career-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12.5px; color: var(--text-dimmer); }
+.career-kind { color: var(--lilac); font-weight: 600; }
+.career-fresh { background: var(--accent); color: #2B1B2E; font-weight: 600; padding: 0 6px; border-radius: 6px; }
+.career-title { font-family: 'Fraunces', serif; font-size: 21px; font-weight: 500; margin: 6px 0 2px; line-height: 1.25; }
+.career-org { font-weight: 600; font-size: 14px; }
+.career-fit { margin: 8px 0 12px; font-size: 14px; color: var(--text-dim); line-height: 1.5; max-width: 70ch; }
+.career-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.career-actions > * { min-height: 40px; }
+.career-link { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.career-status.s-applied, .career-status.s-interview, .career-status.s-offer { border-color: var(--accent); color: var(--accent); }
+.career-details { margin-top: 14px; padding: 14px; border-radius: 12px; background: rgba(0,0,0,0.18); }
+.career-letter { white-space: pre-wrap; font-size: 13.5px; line-height: 1.6; padding: 12px; border-radius: 10px; background: rgba(243,237,233,0.04); border: 1px solid rgba(243,237,233,0.1); margin-bottom: 8px; }
+.career-details .manual-form-save, .career-details .manual-form-cancel { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 560px) {
+  .career-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .career-item { grid-template-columns: 64px minmax(0, 1fr); gap: 0 12px; padding: 14px; }
+  .career-days-num { font-size: 38px; }
+  .career-form-grid { grid-template-columns: 1fr; }
+  .career-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+}
