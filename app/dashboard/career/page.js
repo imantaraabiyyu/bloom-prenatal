@@ -144,12 +144,12 @@ export default function CareerRadarPage() {
         <h1 className="bloom-title">Career radar</h1>
         <p className="bloom-sub">
           Lowongan kerja, beasiswa, dan program yang cocok untukmu — ditambahkan otomatis tiap pagi
-          pukul 06:59 WIB. Atur statusnya sambil jalan. Bloom tidak pernah melamar atas namamu.
+          pukul 06:30 WIB. Atur statusnya sambil jalan. Bloom tidak pernah melamar atas namamu.
         </p>
         <p className="career-run">
           {lastRun
             ? `Pencarian terakhir ${lastRun.run_date} · ${lastRun.error ? "gagal, dicoba lagi besok" : `${lastRun.added} baru`}`
-            : "Pencarian pertama: besok pagi pukul 06:59 WIB"}
+            : "Pencarian pertama: besok pagi pukul 06:30 WIB"}
         </p>
       </div>
 

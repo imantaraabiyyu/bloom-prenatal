@@ -914,7 +914,7 @@ export default function ProfilePage() {
           <h2>
             <Briefcase size={18} /> Preferensi Career radar
             <HelpTip label="Soal pencarian harian">
-              Tiap pagi (06:59 WIB) Bloom mencari lowongan, beasiswa, dan program baru sesuai fokus
+              Tiap pagi (06:30 WIB) Bloom mencari lowongan, beasiswa, dan program baru sesuai fokus
               di sini, lalu menambahkannya ke Career radar-mu. Ringkasan CV dipakai untuk membuat
               draf surat lamaran. Bloom tidak pernah melamar atas namamu.
             </HelpTip>

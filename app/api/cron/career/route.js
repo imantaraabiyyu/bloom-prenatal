@@ -8,7 +8,7 @@ import {
   buildCareerSearchPrompt, parseLenientJson, sanitizeCareerItems, selectCareerSearchMembers, withDeadline,
 } from "@/lib/career";
 
-// Daily Career radar search (vercel.json: 23:59 UTC = 06:59 WIB). For every
+// Daily Career radar search (vercel.json: 23:30 UTC = 06:30 WIB, before the 07:00 morning push that announces new items). For every
 // member who has Career radar in their menu and a search focus in Profil,
 // asks Gemini (with Google Search grounding) for open opportunities that fit
 // THEIR preferences, sanitizes the answer (https-only official links, known

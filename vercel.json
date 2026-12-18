@@ -4,6 +4,6 @@
     { "path": "/api/cron/reminders?kind=lunch", "schedule": "0 4 * * *" },
     { "path": "/api/cron/reminders?kind=dinner", "schedule": "0 11 * * *" },
     { "path": "/api/cron/reminders?kind=night", "schedule": "0 13 * * *" },
-    { "path": "/api/cron/career", "schedule": "59 23 * * *" }
+    { "path": "/api/cron/career", "schedule": "30 23 * * *" }
   ]
 }
