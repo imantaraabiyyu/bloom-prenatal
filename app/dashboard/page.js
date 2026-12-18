@@ -8,7 +8,7 @@ import { useMember } from "@/lib/useMember";
 import ConfirmButton from "@/components/ConfirmButton";
 import MiniCalendar from "@/components/MiniCalendar";
 import HelpTip from "@/components/HelpTip";
-import { MessageCircle, UtensilsCrossed, Pill, Droplet, Sprout, X, Check, AlertTriangle } from "lucide-react";
+import { MessageCircle, UtensilsCrossed, Pill, Droplet, Sprout, X, Check, AlertTriangle, Footprints } from "lucide-react";
 import {
   NUTRIENT_META, NUTRIENT_ORDER,
   LIMIT_META, LIMIT_ORDER, ALL_TRACKED_NUTRIENTS, ALL_TRACKED_META,
@@ -18,7 +18,8 @@ import {
   statusForPct, statusForGoal, exceededGoalLabels, mergeExtraNutrients, buildExtraNutrientsMap,
   resolveEffectiveGoals,
 } from "@/lib/nutrition";
-import { trimesterForDate } from "@/lib/pregnancy";
+import { trimesterForDate, computeGestationalAge } from "@/lib/pregnancy";
+import { dailyKickStatus, kickStatusText } from "@/lib/kicks";
 import { nutritionContextFor } from "@/lib/akg";
 
 function downloadText(filename, text) {
@@ -80,6 +81,9 @@ export default function Dashboard() {
   const [waterAmount, setWaterAmount] = useState("");
   const [waterSaving, setWaterSaving] = useState(false);
   const [waterError, setWaterError] = useState("");
+
+  // today's kick-counter sessions, for the prenatal-mode shortcut card
+  const [kickSessions, setKickSessions] = useState(null);
 
   // ---------------- bootstrap ----------------
   useEffect(() => {
@@ -227,6 +231,19 @@ export default function Dashboard() {
   // = AKG 2019 by age + sex (lib/akg.js). member.mode already accounts for
   // role (dad/kid are always regular).
   const mode = member.mode || profileRow?.nutrition_mode || "prenatal";
+
+  // Kick counter card (prenatal mode only) — just today's sessions; the
+  // counter itself lives at /dashboard/kicks.
+  useEffect(() => {
+    if (!user || member.loading || member.mode !== "prenatal") return;
+    supabase.from("kick_sessions").select("date, started_at, ended_at, kick_offsets")
+      .eq("user_id", user.id).eq("date", todayISO())
+      .then(({ data }) => setKickSessions(data || []));
+  }, [user, member.loading, member.mode, supabase]);
+  const kickGa = hpht ? computeGestationalAge(hpht, todayISO()) : null;
+  const kickText = kickSessions
+    ? kickStatusText(dailyKickStatus(kickSessions, { todayIso: todayISO(), nowMs: Date.now(), weeks: kickGa ? kickGa.weeks : null }))
+    : null;
   const nutritionCtx = useMemo(
     () => (mode === "prenatal"
       ? trimester
@@ -612,6 +629,19 @@ export default function Dashboard() {
           </p>
         )}
       </div>
+
+      {mode === "prenatal" && (
+        <Link href="/dashboard/kicks" className={`kick-card ${kickText?.tone === "urgent" ? "urgent" : ""}`}>
+          <span className="kick-card-icon"><Footprints size={22} /></span>
+          <span className="kick-card-body">
+            <strong>Penghitung tendangan</strong>
+            <span className={`kick-card-status tone-${kickText?.tone || "muted"}`}>
+              {kickText ? kickText.title : "Minimal 10 gerakan dalam 2 jam"}
+            </span>
+          </span>
+          <span className="kick-card-cta">{kickText?.tone === "ok" ? "Lihat" : "Hitung sekarang"}</span>
+        </Link>
+      )}
 
       {currentDate && exceededToday.length > 0 && (
         <div className="limit-warning-banner">
