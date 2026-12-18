@@ -1,17 +1,12 @@
-// Bloom's service worker — exists only to receive Web Push events and react
-// to a click on the resulting notification. No offline caching/asset
-// strategy here (that's a separate concern from push, and out of scope for
-// this feature) — this file is deliberately narrow.
+// Push-only service worker: deliberately no offline caching.
 
-// Payload shape sent by app/api/cron/reminders/route.js:
-//   { title, body, url }
+// Payload from app/api/cron/reminders/route.js: { title, body, url }.
 self.addEventListener("push", (event) => {
   let data = { title: "Bloom", body: "Ada pengingat baru buat kamu.", url: "/dashboard" };
   try {
     if (event.data) data = { ...data, ...event.data.json() };
   } catch {
-    // Non-JSON payload (shouldn't happen from our own sender) — fall back to
-    // the defaults above rather than throwing and dropping the notification.
+    // Non-JSON payload: keep the defaults rather than drop the notification.
   }
   event.waitUntil(
     self.registration.showNotification(data.title, {
@@ -23,9 +18,7 @@ self.addEventListener("push", (event) => {
   );
 });
 
-// Clicking the notification focuses an already-open Bloom tab if one exists,
-// otherwise opens a new one at the target URL — standard PWA notification-
-// click pattern.
+// Focus an open Bloom tab if there is one, else open a new window.
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const targetUrl = event.notification.data?.url || "/dashboard";

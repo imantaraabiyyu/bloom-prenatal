@@ -1,15 +1,6 @@
--- Migration 20261218073605 — kick counter
--- Mom's fetal-movement sessions (section 18). Idempotent.
+-- Migration 20261218073605: kick counter
 
--- 18) Kick counter (penghitung tendangan) -- mom's fetal-movement sessions
--- in prenatal mode, private per member like every user table. Buku KIA's
--- rule (lib/kicks.js): at least 10 movements within 2 hours, from week 28.
--- One row per session; kick_offsets = seconds since started_at, one per
--- tap (count = array length, "time to 10" = the 10th offset, undo = drop
--- the last one). ended_at null = still running; the partial unique index
--- allows only one running session per member. `date` is the local (WIB)
--- date the session started, like meals.date -- the 19:00 dinner push checks
--- it to remind mom (week 28+) who hasn't counted yet today.
+-- 18) Kick counter: kick_offsets = seconds since started_at; one open session per member
 create table if not exists public.kick_sessions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade default auth.uid(),

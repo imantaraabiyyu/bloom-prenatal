@@ -1,13 +1,4 @@
--- Local-dev seed data. Loaded ONLY by the local Supabase stack, after
--- supabase/migrations/, on `npm run db:reset` / first `supabase start` (see
--- supabase/config.toml [db.seed]). NEVER run this on the hosted database.
---
--- Demo accounts (password for all: bloom123):
---   mom@bloom.local  — "Keluarga Demo" owner, prenatal mode (~22 weeks)
---   dad@bloom.local  — dad, regular mode, Career radar with 4 scholarships
---   kid@bloom.local  — kid (born 2013), regular mode, school-level career focus
---   solo@bloom.local — no family yet (to try the onboarding screen)
--- Family invite code: DEMA24
+-- LOCAL ONLY, never on hosted DB. mom@/dad@/kid@/solo@bloom.local, pw bloom123, code DEMA24
 
 do $$
 declare
@@ -61,8 +52,7 @@ insert into public.family_members (family_id, user_id, role, joined_at) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '33333333-3333-3333-3333-333333333333', 'kid', now() - interval '1 day')
 on conflict do nothing;
 
--- Dad's Career radar: the 4 scholarships from the original Career radar
--- artifact (seeded 2026-12-18).
+-- Dad's Career radar: 4 scholarships
 insert into public.career_opportunities (user_id, kind, title, org, location, deadline, deadline_note, fit, url, found, source, dedupe_key) values
   ('22222222-2222-2222-2222-222222222222', 'scholarship', 'Australia Awards Scholarship, 2028 intake', 'Australian Government (DFAT)', 'Australia', null,
    'Expected to open Feb 2027 (estimate)',
@@ -85,9 +75,7 @@ on conflict (user_id, dedupe_key) do nothing;
 insert into public.career_runs (user_id, run_date, added) values
   ('22222222-2222-2222-2222-222222222222', '2026-12-18', 4);
 
--- Mom's kick counter history: five finished sessions over the last 5 days
--- (relative to the reset date, times in WIB), one of them under the
--- 10-in-2-hours goal.
+-- Mom's kick history: five sessions over the last 5 days, one under goal
 insert into public.kick_sessions (user_id, date, started_at, ended_at, end_reason, kick_offsets, note) values
   ('11111111-1111-1111-1111-111111111111', current_date - 5, ((current_date - 5) + time '20:05') at time zone 'Asia/Jakarta', ((current_date - 5) + time '20:31') at time zone 'Asia/Jakarta', 'goal',
    '{40,150,290,420,600,780,930,1100,1350,1560}', 'Setelah makan malam'),

@@ -1,13 +1,5 @@
 #!/bin/sh
-# Writes .env.docker for the local dev container (docker-compose.yml).
-#
-# - Supabase URL + keys come from the LOCAL Supabase stack
-#   (`npx supabase status -o env`), never from your hosted project, so local
-#   testing can't touch real data.
-# - Everything else (Gemini, VAPID, CRON_SECRET, …) is copied from
-#   .env.local when present, so AI features and push work locally too.
-#
-# Re-run any time (npm run dev:up does it for you). .env.docker is gitignored.
+# Writes .env.docker: Supabase keys from the LOCAL stack only, other keys from .env.local.
 set -e
 cd "$(dirname "$0")/.."
 

@@ -8,12 +8,10 @@ const MONTH_LABELS = [
 
 function pad(n) { return String(n).padStart(2, "0"); }
 
-// A plain month-grid date picker — no library, matches this app's minimal-
-// dependency style. `month` is "YYYY-MM" (the month currently displayed);
-// `markedDates` is a Set of "YYYY-MM-DD" to highlight green (has data).
+// `month` is "YYYY-MM"; `markedDates` is a Set of "YYYY-MM-DD" that have data.
 export default function MiniCalendar({ month, onMonthChange, selectedDate, markedDates, todayDate, onSelectDate }) {
   const [yearStr, monthStr] = month.split("-");
-  const year = Number(yearStr), mo = Number(monthStr); // mo is 1-12
+  const year = Number(yearStr), mo = Number(monthStr);
   const firstWeekday = new Date(year, mo - 1, 1).getDay(); // 0 = Minggu
   const daysInMonth = new Date(year, mo, 0).getDate();
 

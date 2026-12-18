@@ -6,11 +6,7 @@ import { MENU_ITEMS, menuKeyForPath, ROLE_LABEL } from "@/lib/family";
 
 const ICONS = { dashboard: Home, journal: NotebookText, chat: MessageCircle, career: Briefcase, profile: User };
 
-// The one topbar for every dashboard page (was copied by hand into each
-// page). Shows only the member's own menu items (lib/family.js's
-// resolveMenu, via lib/useMember.js) and marks the current one active. On
-// phones the same .topbar-nav markup becomes the fixed bottom tab bar
-// (app/globals.css).
+// On phones the same .topbar-nav markup becomes the fixed bottom tab bar (globals.css).
 export default function AppNav({ member, onLogout }) {
   const pathname = usePathname();
   const activeKey = menuKeyForPath(pathname);

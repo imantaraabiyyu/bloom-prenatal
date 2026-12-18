@@ -22,17 +22,9 @@ function formatSeconds(s) {
   return `${m}:${String(r).padStart(2, "0")}`;
 }
 
-// Same t1/t2/t3 -> "Trimester N" labels app/dashboard/page.js already uses.
 const TRIMESTER_LABEL = { t1: "Trimester 1", t2: "Trimester 2", t3: "Trimester 3" };
 
-// null (not a fallback like "Trimester 1") when HPHT isn't set yet or the
-// entry predates it -- computeGestationalAge already returns null for
-// both cases, so there's nothing to invent here; the caller just doesn't
-// render a label rather than guessing.
-//
-// Also null past week 42: once Mom has had the baby and switched mode, her
-// new entries shouldn't read "Minggu ke-55", while entries written during
-// the pregnancy keep their label. Dad/kid never have an HPHT.
+// null without HPHT, before it, or past week 42 (after birth)
 const MAX_LABEL_WEEKS = 42;
 function weekTrimesterLabel(hpht, entryDate) {
   const ga = computeGestationalAge(hpht, entryDate);
@@ -65,11 +57,9 @@ export default function JournalPage() {
   const [loading, setLoading] = useState(true);
   const [entries, setEntries] = useState([]);
   const [confirmingAttachmentId, setConfirmingAttachmentId] = useState(null); // click-again-to-confirm delete
-  const [hpht, setHpht] = useState(null); // for the history list's week/trimester label only -- read-only here, set in Profil
+  const [hpht, setHpht] = useState(null);
 
-  // editing an existing entry — date/mood/note, and (like the composer)
-  // new attachments too now; existing attachments keep their own
-  // delete-only management (handleDeleteAttachment), unrelated to this
+  // editing an existing entry
   const [editingEntryId, setEditingEntryId] = useState(null);
   const [editDate, setEditDate] = useState("");
   const [editMood, setEditMood] = useState(null);
@@ -84,28 +74,18 @@ export default function JournalPage() {
   const [error, setError] = useState("");
 
   // pending attachments for the entry currently being composed
-  const [pendingPhotos, setPendingPhotos] = useState([]); // [{ file, url }]
-  const [pendingVideos, setPendingVideos] = useState([]); // [{ file, url }]
+  const [pendingPhotos, setPendingPhotos] = useState([]);
+  const [pendingVideos, setPendingVideos] = useState([]);
   const [pendingVoiceNotes, setPendingVoiceNotes] = useState([]); // [{ blob, url, mimeType }]
   const [attachError, setAttachError] = useState("");
 
-  // Same shape, for whichever entry is currently being edited -- kept
-  // separate from the composer's own pending state above rather than
-  // shared, since the composer (always on-screen) and an edit session
-  // (opened inline within one history entry) can both be "open" in the UI
-  // at once; editingEntryId is singular (only one entry editable at a
-  // time), so one set of these is enough -- no per-entry-id map needed.
+  // Same shape for the entry being edited; composer and edit form can be open at once
   const [editPendingPhotos, setEditPendingPhotos] = useState([]);
   const [editPendingVideos, setEditPendingVideos] = useState([]);
   const [editPendingVoiceNotes, setEditPendingVoiceNotes] = useState([]);
   const [editAttachError, setEditAttachError] = useState("");
 
-  // Only one microphone recording can physically happen at a time, so
-  // isRecording/recordSeconds/the refs below stay shared between compose
-  // and edit -- recordingTarget just remembers which one asked for it, so
-  // onstop delivers the finished blob to the right pending list, and the
-  // *other* target's record button can disable itself meanwhile instead
-  // of offering a confusing second simultaneous recording.
+  // One mic at a time: recordingTarget routes the blob and disables the other button
   const [isRecording, setIsRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [recordingTarget, setRecordingTarget] = useState(null); // "compose" | "edit" | null
@@ -132,10 +112,7 @@ export default function JournalPage() {
       const u = sessionData.session.user;
       setUser(u);
 
-      // Read-only here (unlike the Dashboard, which creates a profile row
-      // if none exists yet) -- this page only needs hpht for the history
-      // list's week/trimester label, and a missing profile/hpht just
-      // means that label stays hidden (see weekTrimesterLabel).
+      // Read-only: only hpht for the history label; missing just hides the label
       const { data: profile } = await supabase.from("profiles").select("hpht").eq("user_id", u.id).maybeSingle();
       setHpht(profile?.hpht || null);
 
@@ -173,8 +150,7 @@ export default function JournalPage() {
     };
   }, []);
 
-  // safety net: auto-stop a forgotten recording instead of letting it grow
-  // past the file-size limit
+  // auto-stop a forgotten recording before it passes the file-size limit
   useEffect(() => {
     if (isRecording && recordSeconds >= MAX_RECORDING_SECONDS) {
       const setAttachErr = recordingTarget === "edit" ? setEditAttachError : setAttachError;
@@ -189,13 +165,7 @@ export default function JournalPage() {
     router.replace("/login");
   }
 
-  // ---------------- attachments: pick files ----------------
-  // `target`: "compose" (the always-visible new-entry form) or "edit"
-  // (whichever entry is currently open via startEditEntry) -- picks which
-  // parallel set of state below a call operates on. Edit mode's count
-  // also includes that entry's *existing* attachments, so the combined
-  // total still respects MAX_ATTACHMENTS_PER_ENTRY (a per-entry cap, not
-  // per add-session).
+  // `target`: "compose" or "edit"; edit counts existing attachments toward the cap
   function pendingCount(target) {
     if (target === "edit") {
       const entry = entries.find((e) => e.id === editingEntryId);
@@ -246,11 +216,6 @@ export default function JournalPage() {
   }
 
   // ---------------- attachments: record voice note ----------------
-  // Only one microphone recording can physically happen at a time, so
-  // this stays a single MediaRecorder implementation shared by both
-  // targets -- `target` (captured in onstop's own closure, not read back
-  // from state, so it can't go stale) just decides which pending list the
-  // finished blob lands in.
   async function startRecording(target) {
     const setAttachErr = target === "edit" ? setEditAttachError : setAttachError;
     setAttachErr("");
@@ -305,11 +270,6 @@ export default function JournalPage() {
   }
 
   // ---------------- voice note transcription ----------------
-  // Right after a recording stops, `promptDismissed` is unset — the pending
-  // item shows a "transkrip ini?" prompt rather than a passive button, so
-  // it's impossible to miss. Runs before the entry is saved — lets you
-  // review/edit the tidied text (or just the raw transcript) and drop it
-  // into the note field yourself, rather than silently rewriting your typing.
   function dismissTranscribePrompt(target, idx) {
     const setVoice = target === "edit" ? setEditPendingVoiceNotes : setPendingVoiceNotes;
     setVoice((prev) => prev.map((v, i) => (i === idx ? { ...v, promptDismissed: true } : v)));
@@ -340,9 +300,7 @@ export default function JournalPage() {
         throw new Error(data.error || "Gagal mentranskrip.");
       }
 
-      // Newline-delimited JSON events, same protocol as /api/nutrition-chat:
-      // {type:"progress", transcript, tidiedNote} as text fills in, then one
-      // {type:"done", result} or {type:"error", error}.
+      // NDJSON events, same protocol as /api/nutrition-chat
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
@@ -376,8 +334,7 @@ export default function JournalPage() {
     }
   }
 
-  // Appends rather than replaces — you might already be typing your own note
-  // alongside the voice note, or combining transcripts from more than one.
+  // Appends rather than replaces, so the user's own typing is kept
   function useTidiedNote(target, idx) {
     const voiceList = target === "edit" ? editPendingVoiceNotes : pendingVoiceNotes;
     const tidied = voiceList[idx]?.tidiedNote;
@@ -387,10 +344,6 @@ export default function JournalPage() {
   }
 
   // ---------------- save ----------------
-  // Shared by handleSave (new entry, just-inserted id) and saveEditEntry
-  // (existing entry, no insert needed) -- upload to storage then insert
-  // the journal_attachments row; returns the row on success or null on
-  // either failure, caller decides how to count/report failures.
   async function uploadAttachment(entryId, kind, fileOrBlob, fallbackName, mimeType) {
     const path = attachmentPath(user.id, entryId, fileOrBlob.name || fallbackName);
     const contentType = mimeType || fileOrBlob.type;
@@ -495,8 +448,6 @@ export default function JournalPage() {
       .maybeSingle();
     if (updateErr) { setEditSaving(false); setEditError(updateErr.message); return; }
 
-    // Same upload-then-collect shape as handleSave, just against the
-    // entry's already-existing id instead of a fresh insert.
     const savedAttachments = [];
     let failedCount = 0;
     async function uploadAndCollect(kind, fileOrBlob, fallbackName, mimeType) {
@@ -508,10 +459,7 @@ export default function JournalPage() {
     for (const v of editPendingVoiceNotes) await uploadAndCollect("voice", v.blob, "voice-note.webm", v.mimeType);
     setEditSaving(false);
 
-    // Merge into the existing entry rather than replacing it outright — the
-    // update+select above only returns journal_entries columns, not the
-    // attachments array this list item also carries. New attachments (if
-    // any) get appended the same way handleSave appends them for a fresh entry.
+    // Merge: update+select returns only journal_entries columns, not attachments
     const withUrls = await withSignedUrls(savedAttachments);
     setEntries((prev) => prev
       .map((e) => (e.id === entry.id
@@ -520,10 +468,7 @@ export default function JournalPage() {
       .sort(sortEntries));
 
     clearEditPendingAttachments();
-    // A partial attachment failure keeps the edit form open (same
-    // entry/note already saved either way) so the warning stays visible —
-    // editError renders inside that form, which unmounts once
-    // editingEntryId clears.
+    // Keep the form open on partial failure so editError (rendered inside it) stays visible
     if (failedCount > 0) setEditError(`Perubahan tersimpan, tapi ${failedCount} lampiran gagal diunggah.`);
     else setEditingEntryId(null);
   }
@@ -536,11 +481,7 @@ export default function JournalPage() {
     await supabase.from("journal_attachments").delete().eq("id", attachment.id);
   }
 
-  // This remove button sits absolutely-positioned over the thumbnail, so it
-  // can't swap to ConfirmButton's inline "[Ya, hapus] [Batal]" pair the way
-  // every other delete button does (there's no room, and it'd fight the
-  // overlay positioning) — same click-again-to-confirm intent, just done as
-  // an in-place icon swap with an auto-revert instead.
+  // Overlaid on the thumbnail, no room for ConfirmButton: icon swap with auto-revert
   function handleAttachmentRemoveClick(entryId, attachment) {
     if (confirmingAttachmentId === attachment.id) {
       setConfirmingAttachmentId(null);
@@ -553,11 +494,7 @@ export default function JournalPage() {
     }
   }
 
-  // Shared by the new-entry composer and the edit form -- same attach
-  // row (photo/video/record), pending-attachment previews, and voice-note
-  // transcription UI, just pointed at whichever target's state via the
-  // parameterized handlers above. Defined once so the two call sites
-  // (below) can't drift out of sync with each other.
+  // Shared by the composer and the edit form so the two can't drift
   function renderAttachSection(target) {
     const attachErr = target === "edit" ? editAttachError : attachError;
     const photos = target === "edit" ? editPendingPhotos : pendingPhotos;
@@ -621,8 +558,7 @@ export default function JournalPage() {
                   <button type="button" className="pending-remove-btn" onClick={() => removePending(target, "voice", i)}><X size={11} /></button>
                 </div>
 
-                {/* Right after recording stops: an unmissable prompt, not a
-                    button sitting quietly among the others. */}
+                {/* Unmissable prompt right after recording stops */}
                 {!v.promptDismissed && !v.transcribing && !v.tidiedNote && (
                   <div className="transcribe-prompt">
                     <p>Mau ditranskrip jadi draf jurnal?</p>
@@ -637,15 +573,14 @@ export default function JournalPage() {
                   </div>
                 )}
 
-                {/* Declined earlier, changed your mind — the button stays available. */}
+                {/* Declined earlier: the button stays available */}
                 {v.promptDismissed && !v.transcribing && !v.tidiedNote && !v.transcribeError && (
                   <button type="button" className="transcribe-btn" onClick={() => transcribePendingVoice(target, i)}>
                     <FileText size={13} /> Transkrip & rapikan jadi jurnal
                   </button>
                 )}
 
-                {/* Streams in live — transcript fills in first, then the
-                    tidied draft right after (see streamTranscribeVoiceNote). */}
+                {/* Streams live: transcript first, then the tidied draft */}
                 {v.transcribing && (
                   <div className="transcript-preview streaming">
                     <p className="transcript-preview-label">Mentranskrip…</p>

@@ -4,10 +4,7 @@ import { generateCoverLetter, isGeminiBusyError, GEMINI_BUSY_MESSAGE } from "@/l
 import { ageInYears } from "@/lib/akg";
 import { todayISOInTimeZone } from "@/lib/nutrition";
 
-// Drafts a cover letter for one of the caller's own Career radar items and
-// saves it on that item. Everything goes through the caller's own
-// cookie-session Supabase client, so RLS guarantees they can only read and
-// update their own career_opportunities row — no service-role access here.
+// Caller's own cookie-session client: RLS limits this to their own item
 export const runtime = "nodejs";
 export const maxDuration = 60;
 

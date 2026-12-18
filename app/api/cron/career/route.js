@@ -8,19 +8,7 @@ import {
   buildCareerSearchPrompt, parseLenientJson, sanitizeCareerItems, selectCareerSearchMembers, withDeadline,
 } from "@/lib/career";
 
-// Daily Career radar search (vercel.json: 23:30 UTC = 06:30 WIB, before the 07:00 morning push that announces new items). For every
-// member who has Career radar in their menu and a search focus in Profil,
-// asks Gemini (with Google Search grounding) for open opportunities that fit
-// THEIR preferences, sanitizes the answer (https-only official links, known
-// kinds, no closed deadlines), and adds the new ones to their private list
-// — deduped against everything they already have, including items they
-// dismissed. Never applies to anything on anyone's behalf.
-//
-// Uses the service-role client (lib/supabaseAdmin.js) because it writes
-// across members, like app/api/cron/reminders/route.js. Members run in
-// parallel; one member's failure or timeout is logged in career_runs and
-// doesn't affect the others. Re-running the same day skips members already
-// searched unless `?force=1`.
+// Daily Career radar search (06:30 WIB); service role since it writes across members
 export const runtime = "nodejs";
 export const maxDuration = 60;
 

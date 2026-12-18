@@ -1,48 +1,27 @@
--- Migration 20260910040407 — baseline
--- Bloom's schema as it was before family groups (sections 1–13 of the old
--- supabase/schema.sql): profiles, meals, vitamins, journal (+ storage
--- bucket), baby names, chat, push subscriptions, weight logs, chat
--- sessions, meal fun facts, nutrient goals — all owner-only RLS.
---
--- NOT re-runnable (older sections use plain `create policy`). An existing
--- hosted database already has all of this, so mark it applied instead of
--- running it:  npx supabase migration repair --status applied 20260910040407
--- (see README → "Migrasi database").
+-- Migration 20260910040407: baseline
 
--- ================= CLEANUP: bekas fitur agen WhatsApp =================
--- Fitur logging gizi lewat WhatsApp sempat ada di versi sebelumnya, lalu
--- diganti dengan chat AI langsung di dalam app (tidak perlu Meta/nomor
--- WhatsApp lagi). Blok ini membersihkan sisa tabel/kolomnya kalau kamu sempat
--- menjalankan versi schema yang lama — aman dijalankan juga kalau belum
--- pernah ada (semua "if exists").
+-- Not re-runnable; hosted DBs: npx supabase migration repair --status applied 20260910040407
+
+-- Cleanup: leftovers of the removed WhatsApp agent feature (all "if exists").
 drop table if exists public.whatsapp_link_codes;
 drop table if exists public.whatsapp_messages;
 alter table if exists public.profiles drop column if exists phone_number;
 alter table if exists public.profiles drop column if exists phone_verified_at;
 
--- 1) Profil (menyimpan trimester per pengguna)
+-- 1) Profiles
 create table if not exists public.profiles (
   user_id uuid primary key references auth.users(id) on delete cascade,
   trimester text not null default 't2' check (trimester in ('t1','t2','t3')),
   created_at timestamptz not null default now()
 );
--- HPHT (Hari Pertama Haid Terakhir) — satu-satunya tanggal yang disimpan;
--- usia kehamilan, HPL (perkiraan lahir), dan progress-nya semua dihitung dari
--- ini di lib/pregnancy.js, tidak disimpan terpisah (sama seperti target/status
--- gizi yang selalu dihitung, bukan disimpan).
+-- HPHT is the only stored date; gestational age and HPL are derived in lib/pregnancy.js.
 alter table public.profiles add column if not exists hpht date;
--- Nama ibu — dipakai untuk menyapa secara personal di notifikasi Web Push
--- (lihat app/api/cron/reminders/route.js), bukan cuma kosmetik di halaman
--- Profil. Boleh kosong (fallback ke sapaan generik di lib/reminderLogic.js).
 alter table public.profiles add column if not exists name text;
--- Berat badan sebelum hamil & tinggi badan — dipakai untuk menghitung BMI dan
--- target kenaikan berat badan (IOM 2009) berdasarkan kategori BMI, lihat
--- lib/weight.js. Keduanya opsional: fitur target/BMI cuma tidak tampil kalau
--- salah satu belum diisi (bukan syarat wajib buat mulai mencatat berat badan).
+-- Optional; used for BMI and IOM 2009 weight-gain targets (lib/weight.js).
 alter table public.profiles add column if not exists pre_pregnancy_weight_kg numeric;
 alter table public.profiles add column if not exists height_cm numeric;
 
--- 2) Menu makan (riwayat harian)
+-- 2) Meals
 create table if not exists public.meals (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade default auth.uid(),
@@ -59,35 +38,22 @@ create table if not exists public.meals (
   created_at timestamptz not null default now()
 );
 create index if not exists meals_user_date_idx on public.meals (user_id, date);
--- Menandai menu yang tercatat otomatis lewat foto di Chat (vs. diisi manual
--- di dashboard) supaya bisa ditampilkan beda di riwayat. Constraint di-drop +
--- dibuat ulang terpisah (bukan inline di ADD COLUMN) supaya kalau kolom ini
--- sudah ada dari versi lama (waktu nilainya masih 'whatsapp'), constraint-nya
--- ikut ter-update ke nilai yang sekarang valid.
+-- Constraint re-added separately so DBs with the old 'whatsapp' value get updated.
 alter table public.meals add column if not exists source text not null default 'manual';
 alter table public.meals drop constraint if exists meals_source_check;
 alter table public.meals add constraint meals_source_check check (source in ('manual','chat'));
--- DHA & vitamin K — nutrisi tambahan yang dilacak (lihat NUTRIENT_ORDER di lib/nutrition.js).
 alter table public.meals add column if not exists dha_mg numeric default 0;
 alter table public.meals add column if not exists vitamin_k_mcg numeric default 0;
--- Gula, natrium, kolesterol, lemak jenuh, kafein — nutrisi "batas harian"
--- (ceiling-type, lihat LIMIT_ORDER di lib/nutrition.js): bukan target minimum
--- seperti nutrisi di atas, tapi batas maksimum yang sebaiknya tidak dilewati.
--- Baris lama otomatis bernilai 0 (tidak ada backfill data historis asli),
--- sama seperti waktu dha_mg/vitamin_k_mcg ditambahkan di atas.
+-- Ceiling-type nutrients (daily max, see LIMIT_ORDER in lib/nutrition.js).
 alter table public.meals add column if not exists sugar_g numeric default 0;
 alter table public.meals add column if not exists sodium_mg numeric default 0;
 alter table public.meals add column if not exists cholesterol_mg numeric default 0;
 alter table public.meals add column if not exists saturated_fat_g numeric default 0;
 alter table public.meals add column if not exists caffeine_mg numeric default 0;
--- Nutrisi/komposisi tambahan di luar daftar tetap di atas (mis. Omega-3,
--- Zinc, Vitamin B6 dari label kemasan) — sama seperti vitamins.extra_nutrients
--- di bawah; buildExtraNutrientsMap/mergeExtraNutrients (lib/nutrition.js)
--- sudah generic dan dipakai bersama oleh meals & vitamins, tidak perlu
--- fungsi terpisah.
+-- Free-form nutrients outside the fixed list: { [slug]: { label, unit, value } }.
 alter table public.meals add column if not exists extra_nutrients jsonb not null default '{}'::jsonb;
 
--- 3) Katalog vitamin/suplemen milik pengguna
+-- 3) Vitamin/supplement catalog
 create table if not exists public.vitamins (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade default auth.uid(),
@@ -104,18 +70,16 @@ create table if not exists public.vitamins (
 );
 alter table public.vitamins add column if not exists dha_mg numeric default 0;
 alter table public.vitamins add column if not exists vitamin_k_mcg numeric default 0;
--- Batas harian (ceiling-type) — sama seperti pada meals di atas.
+-- Ceiling-type limits, same as meals.
 alter table public.vitamins add column if not exists sugar_g numeric default 0;
 alter table public.vitamins add column if not exists sodium_mg numeric default 0;
 alter table public.vitamins add column if not exists cholesterol_mg numeric default 0;
 alter table public.vitamins add column if not exists saturated_fat_g numeric default 0;
 alter table public.vitamins add column if not exists caffeine_mg numeric default 0;
--- Free-form nutrients not in the fixed list above (mis. Zinc, Vitamin B6,
--- Iodium) — { [slug]: { label, unit, value } }, ditambahkan lewat form manual
--- di dashboard (lihat lib/nutrition.js -> slugifyNutrientLabel/mergeExtraNutrients).
+-- Free-form nutrients: { [slug]: { label, unit, value } }.
 alter table public.vitamins add column if not exists extra_nutrients jsonb not null default '{}'::jsonb;
 
--- 4) Checklist vitamin per tanggal
+-- 4) Daily vitamin checklist
 create table if not exists public.vitamin_checks (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade default auth.uid(),
@@ -127,7 +91,7 @@ create table if not exists public.vitamin_checks (
 );
 create index if not exists vitamin_checks_user_date_idx on public.vitamin_checks (user_id, date);
 
--- 5) Jurnal harian (catatan bebas + mood)
+-- 5) Journal entries
 create table if not exists public.journal_entries (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade default auth.uid(),
@@ -139,9 +103,7 @@ create table if not exists public.journal_entries (
 );
 create index if not exists journal_entries_user_date_idx on public.journal_entries (user_id, entry_date);
 
--- 6) Lampiran jurnal (foto/video/voice note — banyak per entry)
--- File aslinya disimpan di Storage bucket "journal-media" (dibuat di bawah);
--- baris ini cuma menyimpan path + metadata-nya.
+-- 6) Journal attachments (files live in the "journal-media" storage bucket)
 create table if not exists public.journal_attachments (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade default auth.uid(),
@@ -154,7 +116,7 @@ create table if not exists public.journal_attachments (
 );
 create index if not exists journal_attachments_entry_idx on public.journal_attachments (entry_id);
 
--- 7) Daftar calon nama bayi
+-- 7) Baby names
 create table if not exists public.baby_names (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade default auth.uid(),
@@ -166,12 +128,7 @@ create table if not exists public.baby_names (
 );
 create index if not exists baby_names_user_idx on public.baby_names (user_id);
 
--- 8) Riwayat chat gizi AI (lihat app/dashboard/chat/page.js)
--- Fotonya sendiri TIDAK disimpan di sini (cuma dikirim ke Gemini lalu
--- dibuang) — cuma teks + hasil analisisnya, supaya histori chat tetap ada
--- tanpa menyimpan foto makanan penggunanya. `saved_meal_id` menautkan ke
--- baris `meals` kalau hasil analisis itu sudah disimpan pengguna ke dashboard
--- (lewat tombol "Simpan ke Dashboard") — null berarti belum/sudah dibatalkan.
+-- 8) AI nutrition chat history (photos are never stored, only text + analysis)
 create table if not exists public.chat_messages (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade default auth.uid(),
@@ -184,17 +141,7 @@ create table if not exists public.chat_messages (
 );
 create index if not exists chat_messages_user_created_idx on public.chat_messages (user_id, created_at);
 
--- ================= STORAGE (foto/video/voice note jurnal) =================
--- Bucket privat — file cuma bisa diakses lewat signed URL yang dibuat oleh
--- pemiliknya sendiri, bukan URL publik. Path filenya WAJIB berbentuk
--- "{user_id}/{entry_id}/{nama file}" karena RLS di bawah mengecek folder
--- pertama = auth.uid() pengunggah (lihat lib/journal.js -> attachmentPath).
---
--- file_size_limit & allowed_mime_types ditegakkan oleh Supabase Storage API
--- sendiri (bukan cuma validasi di browser) — jadi permintaan upload yang
--- lebih besar dari 45MB atau bukan foto/video/audio akan ditolak duluan
--- sebelum sempat tersimpan. Angka 47185920 = 45 * 1024 * 1024 bytes, harus
--- sinkron dengan MAX_ATTACHMENT_MB di lib/journal.js kalau diubah.
+-- Storage: private bucket, path {user_id}/{entry_id}/{file}; 45MB = MAX_ATTACHMENT_MB
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('journal-media', 'journal-media', false, 47185920, array['image/*', 'video/*', 'audio/*'])
 on conflict (id) do update set
@@ -211,7 +158,6 @@ create policy "journal-media: owner delete" on storage.objects for delete
   using (bucket_id = 'journal-media' and (storage.foldername(name))[1] = auth.uid()::text);
 
 -- ================= ROW LEVEL SECURITY =================
--- Setiap tabel hanya bisa diakses oleh pemiliknya (auth.uid() = user_id).
 
 alter table public.profiles enable row level security;
 alter table public.meals enable row level security;
@@ -260,11 +206,7 @@ create policy "chat_messages: owner insert" on public.chat_messages for insert w
 create policy "chat_messages: owner update" on public.chat_messages for update using (auth.uid() = user_id);
 create policy "chat_messages: owner delete" on public.chat_messages for delete using (auth.uid() = user_id);
 
--- 9) Langganan Web Push (satu baris per browser/device yang mengaktifkan
--- notifikasi) — dipakai oleh app/api/push/subscribe/route.js (tulis, sebagai
--- pengguna login lewat RLS biasa) dan app/api/cron/reminders/route.js (baca
--- lintas pengguna lewat service-role client, lihat lib/supabaseAdmin.js,
--- supaya cron harian bisa tahu siapa saja yang perlu diingatkan).
+-- 9) Web Push subscriptions (cron reads across users via the service-role client)
 create table if not exists public.push_subscriptions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade default auth.uid(),
@@ -281,12 +223,7 @@ create policy "push_subscriptions: owner select" on public.push_subscriptions fo
 create policy "push_subscriptions: owner insert" on public.push_subscriptions for insert with check (auth.uid() = user_id);
 create policy "push_subscriptions: owner delete" on public.push_subscriptions for delete using (auth.uid() = user_id);
 
--- 10) Catatan berat badan (satu baris per tanggal — mencatat lagi di tanggal
--- yang sama menimpa nilainya, bukan menambah baris baru, lihat unique(user_id,
--- date) di bawah). Dipakai oleh app/dashboard/page.js (baca/tulis milik
--- sendiri lewat RLS biasa) dan app/api/cron/reminders/route.js (baca lintas
--- pengguna lewat service-role client, untuk pengingat mingguan "belum
--- timbang" di slot pagi).
+-- 10) Weight logs (one row per date; logging again overwrites)
 create table if not exists public.weight_logs (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade default auth.uid(),
@@ -305,13 +242,7 @@ create policy "weight_logs: owner insert" on public.weight_logs for insert with 
 create policy "weight_logs: owner update" on public.weight_logs for update using (auth.uid() = user_id);
 create policy "weight_logs: owner delete" on public.weight_logs for delete using (auth.uid() = user_id);
 
--- 11) Sesi riwayat chat (mengelompokkan chat_messages per sesi obrolan, lihat
--- app/dashboard/chat/page.js). Satu user bisa punya banyak sesi — "Chat baru"
--- memulai sesi kosong, daftar sesi lama bisa dibuka lagi lewat sidebar
--- (desktop) / drawer (mobile). `title` null berarti sesi itu belum punya
--- pesan pertama untuk dijadikan judul (diisi otomatis begitu pesan pertama
--- tersimpan). `updated_at` di-bump sekali per giliran obrolan supaya sesi
--- yang paling baru dipakai muncul di atas daftar.
+-- 11) Chat sessions
 create table if not exists public.chat_sessions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade default auth.uid(),
@@ -328,19 +259,10 @@ create policy "chat_sessions: owner insert" on public.chat_sessions for insert w
 create policy "chat_sessions: owner update" on public.chat_sessions for update using (auth.uid() = user_id);
 create policy "chat_sessions: owner delete" on public.chat_sessions for delete using (auth.uid() = user_id);
 
--- chat_messages gains a (nullable) link to the session it belongs to —
--- `on delete cascade` means deleting a chat_sessions row deletes its
--- messages in the same statement, no separate cleanup query needed.
 alter table public.chat_messages add column if not exists session_id uuid references public.chat_sessions(id) on delete cascade;
 create index if not exists chat_messages_session_created_idx on public.chat_messages (session_id, created_at);
 
--- One-time backfill: every user's pre-existing chat_messages (from before
--- sessions existed) get grouped into a single "Riwayat lama" session each,
--- so nothing is lost when this feature ships. Idempotent/no-op once every
--- message has a session_id (the `where session_id is null` guards on both
--- statements mean re-running this file after the first successful run does
--- nothing further here) — same additive style as every other statement in
--- this file.
+-- One-time backfill of pre-session messages into a "Riwayat lama" session; idempotent.
 insert into public.chat_sessions (user_id, title, created_at, updated_at)
 select user_id, 'Riwayat lama', min(created_at), max(created_at)
 from public.chat_messages
@@ -354,37 +276,20 @@ where cm.session_id is null
   and cs.user_id = cm.user_id
   and cs.title = 'Riwayat lama';
 
--- 12) Riwayat fun fact makan siang (lihat app/api/cron/reminders/route.js,
--- lib/gemini.js's generateMealFact). Slot makan siang (12:00 WIB) generate
--- SATU fun fact per bucket trimester ('t1'/'t2'/'t3'/null = "belum
--- diketahui") per run cron, dipakai bareng oleh semua subscriber di bucket
--- itu -- bukan satu per user. Baris di sini dipakai supaya fact yang sama
--- tidak berulang untuk bucket yang sama dalam 7 hari terakhir (lihat
--- MEAL_FACT_HISTORY_WINDOW_DAYS di route.js). Bukan data milik user (tidak
--- ada user_id) -- satu-satunya tabel di skema ini tanpa RLS policy per
--- pemilik, cuma bisa diakses lewat service-role client (lib/supabaseAdmin.js).
+-- 12) Lunch fun-fact history: one per trimester bucket per run, no user_id
 create table if not exists public.meal_fact_history (
   id uuid primary key default gen_random_uuid(),
   kind text not null default 'lunch',
-  trimester text check (trimester in ('t1','t2','t3') or trimester is null), -- null = bucket "belum diketahui"
+  trimester text check (trimester in ('t1','t2','t3') or trimester is null), -- null = unknown
   fact text not null,
   created_at timestamptz not null default now()
 );
 create index if not exists meal_fact_history_bucket_created_idx on public.meal_fact_history (kind, trimester, created_at desc);
 
 alter table public.meal_fact_history enable row level security;
--- Sengaja tanpa policy apa pun -- RLS aktif + nol policy berarti default-deny
--- untuk role anon/authenticated; cuma service-role client (bypass RLS) yang
--- pernah baca/tulis tabel ini.
+-- Intentionally no policies: default-deny, only the service-role client uses it.
 
--- 13) Target/batas gizi per pengguna (fixed ATAU custom/extra), lihat
--- lib/nutrition.js's resolveEffectiveGoals, app/dashboard/profile/page.js's
--- "Konfigurasi nutrisi" section, dan setiap tempat yang tadinya membaca
--- TARGETS/LIMITS langsung (Dashboard, Gemini chat, cron pengingat). Satu
--- baris per (user, nutrient_key) -- nutrient_key salah satu dari
--- ALL_TRACKED_NUTRIENTS (is_custom=false, di-seed otomatis saat pengguna
--- pertama kali buka bagian ini di Profil) ATAU slug custom dari
--- extra_nutrients (is_custom=true, ditambahkan manual).
+-- 13) Per-user nutrient goals/limits, fixed or custom (see resolveEffectiveGoals)
 create table if not exists public.nutrient_goals (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade default auth.uid(),

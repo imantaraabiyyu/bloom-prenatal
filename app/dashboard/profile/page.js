@@ -43,13 +43,10 @@ const FILTERS = [
   { key: "unisex", label: "Unisex" },
 ];
 
-// Sentinel value for the "Tambah nutrisi kustom" picker's freehand-entry
-// option -- never a real slug (slugifyNutrientLabel never produces
-// underscores-wrapped-in-double-underscore output), so it can't collide.
+// Freehand-entry sentinel for the custom picker; slugify never produces it
 const CUSTOM_FREE_TEXT = "__custom__";
 
-// The goal-defaults context for this member today: prenatal = trimester
-// from HPHT (original behavior), breastfeeding/regular = AKG 2019 context.
+// prenatal = trimester from HPHT; breastfeeding/regular = AKG 2019 context
 function contextFor(profile, role) {
   const mode = effectiveMode(role, profile?.nutrition_mode);
   const today = todayISO();
@@ -87,10 +84,7 @@ export default function ProfilePage() {
   const [careerSaving, setCareerSaving] = useState(false);
   const [careerMsg, setCareerMsg] = useState("");
 
-  // HPHT (Hari Pertama Haid Terakhir) — usia kehamilan/HPL/progress semua dihitung darinya.
-  // Bisa diisi langsung, atau lewat HPL (perkiraan lahir dari dokter/USG) yang
-  // dibalik jadi HPHT — hphtInputMode cuma menentukan field mana yang diisi
-  // user, hphtDraft selalu berisi nilai untuk mode itu.
+  // HPHT drives usia kehamilan/HPL; entered directly or derived from HPL
   const [hpht, setHpht] = useState(null);
   const [hphtEditing, setHphtEditing] = useState(false);
   const [hphtInputMode, setHphtInputMode] = useState("hpht"); // "hpht" | "hpl"
@@ -98,16 +92,13 @@ export default function ProfilePage() {
   const [hphtSaving, setHphtSaving] = useState(false);
   const [hphtError, setHphtError] = useState("");
 
-  // nama ibu — dipakai untuk sapaan personal di notifikasi Web Push (lihat
-  // app/api/cron/reminders/route.js), bukan cuma kosmetik.
+  // nama ibu — used to greet her in Web Push notifications
   const [name, setName] = useState("");
   const [nameDraft, setNameDraft] = useState("");
   const [nameSaving, setNameSaving] = useState(false);
   const [nameError, setNameError] = useState("");
 
-  // berat badan sebelum hamil + tinggi badan — dipakai lib/weight.js untuk
-  // BMI + target kenaikan berat badan (IOM), ditampilkan di panel "Berat
-  // badan" di bawah. Keduanya opsional.
+  // optional; lib/weight.js uses them for BMI + IOM weight-gain targets
   const [prePregWeightKg, setPrePregWeightKg] = useState(null);
   const [heightCm, setHeightCm] = useState(null);
   const [bioDraftWeight, setBioDraftWeight] = useState("");
@@ -115,9 +106,6 @@ export default function ProfilePage() {
   const [bioSaving, setBioSaving] = useState(false);
   const [bioError, setBioError] = useState("");
 
-  // catatan berat badan (weight_logs) — satu nilai per tanggal (upsert),
-  // dipindahkan ke sini dari Dashboard supaya jadi satu bagian utuh bareng
-  // panel berat/tinggi sebelum hamil di atas.
   const [weightLogs, setWeightLogs] = useState([]); // sorted ascending by date
   const [weightFormOpen, setWeightFormOpen] = useState(false);
   const [weightDraft, setWeightDraft] = useState("");
@@ -126,7 +114,6 @@ export default function ProfilePage() {
   const [weightSaving, setWeightSaving] = useState(false);
   const [weightError, setWeightError] = useState("");
 
-  // notifikasi push (Web Push) — lihat lib/push.js
   const [pushSupported, setPushSupported] = useState(true); // asumsi optimis sampai dicek di client
   const [pushPermission, setPushPermission] = useState("default");
   const [pushSubscribed, setPushSubscribed] = useState(false);
@@ -142,14 +129,9 @@ export default function ProfilePage() {
   const [formSaving, setFormSaving] = useState(false);
   const [formError, setFormError] = useState("");
 
-  // konfigurasi nutrisi (nutrient_goals) — target/batas per nutrisi, fixed
-  // (ALL_TRACKED_NUTRIENTS, di-seed otomatis lihat bootstrap effect) atau
-  // custom (dari extra_nutrients yang pernah dicatat, atau nama manual).
+  // konfigurasi nutrisi (nutrient_goals): fixed + custom targets/limits
   const [goalRows, setGoalRows] = useState([]);
   const [knownExtraSlugs, setKnownExtraSlugs] = useState([]); // [{slug,label,unit}], seluruh riwayat
-  // Draft per nutrient_key -- lazily seeded from effectiveGoals the first
-  // time a row is touched (see goalDraftFor), same "own local edit buffer,
-  // synced from confirmed state until dirty" pattern as nameDraft/bioDraft.
   const [goalDrafts, setGoalDrafts] = useState({});
   const [goalSaving, setGoalSaving] = useState({});
   const [goalErrors, setGoalErrors] = useState({});
@@ -212,18 +194,7 @@ export default function ProfilePage() {
         .order("date", { ascending: true });
       setWeightLogs(weightRows || []);
 
-      // nutrient_goals — seed every fixed nutrient with today's global
-      // default (direction + value, per this profile's own trimester) the
-      // first time this section is opened, so there's always a real, edited
-      // row to show/edit rather than an ephemeral computed fallback. Uses
-      // `profile.hpht` directly (not the `hpht` state, not yet updated this
-      // tick) so seeding reflects the profile actually just loaded above.
-      //
-      // Seeds with the member's own mode defaults (prenatal TARGETS, or AKG
-      // 2019 for breastfeeding/regular). Upsert + ignoreDuplicates so two
-      // overlapping loads (React dev double-effects, two tabs) can't 409 on
-      // unique(user_id, nutrient_key); the follow-up select returns the rows
-      // that actually exist either way.
+      // Seed fixed goals from mode defaults; ignoreDuplicates avoids a 409 on overlapping loads
       let { data: goalRowsData } = await supabase.from("nutrient_goals").select("*").eq("user_id", u.id);
       const hasAnyFixedGoal = (goalRowsData || []).some((g) => ALL_TRACKED_NUTRIENTS.includes(g.nutrient_key));
       if (!hasAnyFixedGoal) {
@@ -234,11 +205,7 @@ export default function ProfilePage() {
       }
       setGoalRows(goalRowsData || []);
 
-      // Every custom extra_nutrients slug this user has ever logged (not
-      // just today's, unlike the Dashboard's own per-day extraTotals) —
-      // offered as add-candidates in "Tambah nutrisi kustom" below. Light
-      // projection (just the one jsonb column) since this can scan a
-      // user's whole history.
+      // Every custom extra_nutrients slug ever logged, offered as add-candidates below
       const [{ data: mealExtraRows }, { data: vitExtraRows }] = await Promise.all([
         supabase.from("meals").select("extra_nutrients").eq("user_id", u.id),
         supabase.from("vitamins").select("extra_nutrients").eq("user_id", u.id),
@@ -254,8 +221,7 @@ export default function ProfilePage() {
     router.replace("/login");
   }
 
-  // refresh push permission/subscription state on mount -- runs once, client-
-  // only (Notification/PushManager don't exist during SSR).
+  // Client-only: Notification/PushManager don't exist during SSR
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -305,8 +271,7 @@ export default function ProfilePage() {
     router.replace("/onboarding");
   }
 
-  // Re-seeds fixed nutrient goals after the context changes and refreshes
-  // the list. See lib/nutrition.js's goalRowsToReseed.
+  // Re-seeds fixed goals after a context change (see goalRowsToReseed)
   async function reseedGoals(oldProfile, newProfile, opts) {
     const rows = goalRowsToReseed(user.id, goalRows, contextFor(oldProfile, role), contextFor(newProfile, role), opts);
     if (rows.length > 0) {
@@ -329,8 +294,7 @@ export default function ProfilePage() {
     if (error) { setAboutSaving(false); setAboutMsg(error.message); return; }
     const next = { ...profileRow, ...patch };
     try {
-      // Only targets still at the old AKG default follow the new age/sex —
-      // numbers the member set themselves are kept.
+      // Only targets still at the old AKG default follow; member-set numbers are kept
       const changed = isPrenatal ? 0 : await reseedGoals(profileRow, next, { onlyUnedited: true });
       setAboutMsg(changed > 0 ? `Tersimpan — ${changed} target gizi disesuaikan dengan AKG usiamu.` : "Tersimpan.");
     } catch (e) { setAboutMsg(e.message); }
@@ -392,8 +356,6 @@ export default function ProfilePage() {
   }
 
   // ---------------- berat & tinggi badan sebelum hamil ----------------
-  // Both optional -- an empty draft saves null (not 0), same "don't force a
-  // fake number" spirit as name's `trimmed || null` above.
   async function saveBio() {
     setBioError("");
     const w = parseFloat(bioDraftWeight);
@@ -427,10 +389,7 @@ export default function ProfilePage() {
     setWeightError("");
   }
 
-  // Upsert on (user_id, date) -- logging again for a date already saved
-  // overwrites its value instead of creating a duplicate row (see
-  // the baseline migration's unique(user_id, date) on weight_logs) -- same
-  // logic the Dashboard version of this feature had.
+  // Upsert on (user_id, date): re-logging a date overwrites it
   async function handleSaveWeight() {
     setWeightError("");
     const kg = parseFloat(weightDraft);
@@ -463,8 +422,7 @@ export default function ProfilePage() {
       setPushPermission("granted");
     } catch (e) {
       setPushError(e.message);
-      // permission could've ended up "denied" even though subscribe threw --
-      // re-read so the panel reflects the browser's actual state either way.
+      // permission may be "denied" even though subscribe threw, so re-read it
       if (typeof Notification !== "undefined") setPushPermission(Notification.permission);
     } finally {
       setPushBusy(false);
@@ -488,13 +446,9 @@ export default function ProfilePage() {
   const gestationalAge = useMemo(() => computeGestationalAge(hpht, todayISO()), [hpht]);
   const hpl = useMemo(() => computeHPL(hpht), [hpht]);
   const gaProgressPct = gestationalProgressPct(gestationalAge);
-  // Same derivation the Dashboard uses (for "today" specifically here) — see
-  // trimesterForDate in lib/pregnancy.js. Nothing to store: this is always
-  // freshly computed from hpht, never a saved preference.
   const trimester = trimesterForDate(hpht, todayISO());
 
-  // PRE-PREGNANCY BMI (see the important caveat on bmiCategory in
-  // lib/weight.js) — never computed from a logged current weight.
+  // PRE-pregnancy BMI only, never from a logged weight (see bmiCategory caveat)
   const bmi = useMemo(() => computeBMI(prePregWeightKg, heightCm), [prePregWeightKg, heightCm]);
   const bmiCat = bmiCategory(bmi);
 
@@ -505,15 +459,8 @@ export default function ProfilePage() {
   const effectiveGoals = useMemo(() => resolveEffectiveGoals(goalRows, goalCtx), [goalRows, goalCtx]);
   const customGoalRows = useMemo(() => goalRows.filter((g) => !ALL_TRACKED_NUTRIENTS.includes(g.nutrient_key)), [goalRows]);
   const configuredCustomKeys = useMemo(() => new Set(customGoalRows.map((g) => g.nutrient_key)), [customGoalRows]);
-  // Known extras not yet configured -- these are the add-candidates offered
-  // in "Tambah nutrisi kustom"; a slug already configured is edited in the
-  // "Nutrisi kustom" list above instead, not re-offered here.
   const unconfiguredKnownExtras = knownExtraSlugs.filter((e) => !configuredCustomKeys.has(e.slug));
 
-  // Lazily seeded from the row's current effective value the first time
-  // it's touched -- same "own local edit buffer until dirty" pattern as
-  // nameDraft/bioDraftWeight above, just keyed by nutrient_key since this is
-  // a multi-row section instead of one field.
   function goalDraftFor(key) {
     const current = effectiveGoals[key];
     return goalDrafts[key] || { goalType: current.goalType, targetValue: String(current.targetValue) };
@@ -527,9 +474,7 @@ export default function ProfilePage() {
     return draft.goalType !== current.goalType || draft.targetValue !== String(current.targetValue);
   }
 
-  // Shared by both fixed and custom rows -- label/unit/is_custom always
-  // come from the row's own current effectiveGoals entry (not editable
-  // inline), only direction + target value are ever drafted/saved here.
+  // Only direction + target are editable; label/unit come from effectiveGoals
   async function saveGoal(key) {
     const draft = goalDraftFor(key);
     const current = effectiveGoals[key];
@@ -584,10 +529,6 @@ export default function ProfilePage() {
   }
 
   // ---------------- berat badan (weight_logs) ----------------
-  // weightLogs is always kept sorted ascending by date (fetched that way,
-  // and re-sorted after every save) -- so the last entry is the latest one,
-  // no separate "currentDate" concept needed now this lives outside the
-  // Dashboard's day-nav.
   const latestWeightRow = weightLogs.length > 0 ? weightLogs[weightLogs.length - 1] : null;
   const firstWeightRow = weightLogs.length > 0 ? weightLogs[0] : null;
   const totalGainRange = bmiCat ? TOTAL_GAIN_RANGE_KG[bmiCat] : null;
@@ -604,8 +545,7 @@ export default function ProfilePage() {
     setHphtEditing(true);
   }
 
-  // Toggling mode converts whatever's already typed to the other
-  // representation, instead of just clearing the field.
+  // Switching mode converts the typed value instead of clearing it
   function switchHphtMode(mode) {
     if (mode === hphtInputMode) return;
     if (hphtDraft) {
@@ -669,11 +609,6 @@ export default function ProfilePage() {
   });
 
   // ---------------- weight trend geometry ----------------
-  // Ported from the Dashboard version of this feature — same math, now
-  // driven directly by the fetched `weightLogs` array instead of a
-  // day-nav-derived subset. Handles 0/1/2+ entries correctly: at 0 the panel
-  // below shows an empty-state instead of this SVG at all; at 1,
-  // wxPos/wyPos already center the lone point (no division by zero).
   const canShowGainBand = !!(isPrenatal && bmiCat && hpht && prePregWeightKg != null);
   const weightTrendData = weightLogs.map((row) => {
     let expectedMinKg = null, expectedMaxKg = null;
@@ -708,9 +643,6 @@ export default function ProfilePage() {
   const expectedMaxPoints = weightTrendData.map((d, i) => (d.expectedMaxKg != null ? `${wxPos(i)},${wyPos(d.expectedMaxKg)}` : null)).filter(Boolean).join(" ");
 
   // ---------------- monthly gain bar chart geometry ----------------
-  // A 4th hand-rolled SVG block, same house style as the trend charts above
-  // — bars diverge from a zero-line since a month's gain can be negative
-  // (weight loss), unlike the always-nonnegative trend line above.
   const mtw = Math.max(420, monthlyGain.length * 80), mth = 220;
   const mpadL = 44, mpadR = 16, mpadT = 16, mpadB = 28;
   const mplotW = mtw - mpadL - mpadR, mplotH = mth - mpadT - mpadB;
@@ -1066,9 +998,7 @@ export default function ProfilePage() {
           )}
         </div>
 
-        {/* Berat & tinggi badan sebelum hamil — dipakai lib/weight.js untuk
-            BMI + target kenaikan berat badan (panel "Berat badan" di bawah).
-            Keduanya opsional. */}
+        {/* Berat & tinggi badan sebelum hamil — optional, used by lib/weight.js */}
         <div className="panel full">
           <h2>
             Berat & tinggi badan sebelum hamil
@@ -1108,10 +1038,7 @@ export default function ProfilePage() {
 
         </>)}
 
-        {/* Berat badan — consolidated section (moved here from Dashboard,
-            redesigned per a reference app the user shared: a featured stat
-            card, a static start/change/now range bar, a daily trend, and a
-            monthly gain bar chart — same structure, Bloom's own dark theme). */}
+        {/* Berat badan — stat card, range bar, daily trend, monthly gain chart */}
         <div className="panel full">
           <h2>
             <Scale size={18} /> Berat badan
@@ -1301,13 +1228,7 @@ export default function ProfilePage() {
           )}
         </div>
 
-        {/* Konfigurasi nutrisi — target/batas per nutrisi, termasuk custom
-            dari extra_nutrients yang pernah dicatat (mis. Laktosa dari label
-            kemasan). Baris fixed di-seed otomatis begitu bagian ini pertama
-            kali dibuka (lihat bootstrap effect); baris custom ditambahkan
-            manual di bawah. Dipakai langsung oleh Dashboard, peringatan
-            batas harian, dan chat gizi Bloom (lihat lib/nutrition.js's
-            resolveEffectiveGoals). */}
+        {/* Konfigurasi nutrisi — per-nutrient targets/limits, incl. custom ones */}
         <div className="panel full">
           <h2>
             <Target size={18} /> Konfigurasi nutrisi

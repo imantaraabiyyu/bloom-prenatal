@@ -2,26 +2,12 @@ import { NextResponse } from "next/server";
 import { getSupabaseServerClient } from "@/lib/supabaseServer";
 import { streamTranscribeVoiceNote, isGeminiBusyError, GEMINI_BUSY_MESSAGE } from "@/lib/gemini";
 
-// Second (and only other) backend route in this app, alongside
-// /api/nutrition-chat — same shape: a thin authenticated proxy to Gemini,
-// no database access at all. Used by the journal composer (see
-// transcribePendingVoice in app/dashboard/journal/page.js) to turn a
-// just-recorded voice note into a verbatim transcript + a tidied version
-// the user can drop straight into their journal note, before the entry is
-// even saved.
-//
-// Streams its response as newline-delimited JSON, same protocol as
-// nutrition-chat:
-//   {"type":"progress","transcript":"...","tidiedNote":"..."} — as text fills in
-//   {"type":"done","result":{...}}  — once, the final sanitized result
-//   {"type":"error","error":"..."}  — instead of "done", if something failed
+// Authenticated Gemini proxy for journal voice notes; streams NDJSON progress/done/error
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-// A 10-minute voice note (MAX_RECORDING_SECONDS in lib/journal.js) at
-// typical browser voice-recording bitrates is a couple MB at most — this is
-// a generous ceiling above that, not a real-world limit.
-const MAX_AUDIO_BASE64_LENGTH = 15_000_000; // ~11MB decoded
+// ~11MB decoded; generous ceiling above a 10-minute voice note (MAX_RECORDING_SECONDS)
+const MAX_AUDIO_BASE64_LENGTH = 15_000_000;
 
 export async function POST(request) {
   const supabase = getSupabaseServerClient();
@@ -38,8 +24,7 @@ export async function POST(request) {
   }
 
   const audio = body?.audio;
-  // Only changes the prompt's wording ("jurnal kehamilan" vs "jurnal"), so
-  // the client-sent value is fine; anything unexpected falls back to prenatal.
+  // Only affects prompt wording, so trusting the client value is fine
   const mode = ["prenatal", "lactation", "regular"].includes(body?.mode) ? body.mode : "prenatal";
   if (!audio?.base64 || !audio?.mimeType) {
     return NextResponse.json({ error: "Lampirkan audio voice note dulu." }, { status: 400 });

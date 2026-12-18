@@ -1,19 +1,6 @@
--- Migration 20261218034250 — family groups + Career radar
--- Families & roles (security-definer RPCs), per-member profile columns
--- (birth date, sex, nutrition mode, menu & Career radar prefs), Career radar
--- tables, lunch fun facts bucketed by mode, and the mom-only mode trigger
--- (sections 14–17). Existing profiles are backfilled to 'prenatal'.
--- Written idempotently (if not exists / drop ... if exists), so re-running
--- it by hand is harmless.
+-- Migration 20261218034250: family groups + Career radar
 
--- ================= FAMILY GROUPS (keluarga) =================
--- Bloom is a family app: a member creates a family and shares its short
--- invite code; others sign up, enter the code and pick a role. Each member's
--- own data (meals, journal, career items, …) stays owner-only exactly like
--- every baseline table -- the family tables only add WHO is in the family.
--- Writes go ONLY through the security-definer RPCs below (no insert/update/
--- delete policies), so rules like "one mom + one dad per family" and "only
--- the owner can remove members" live in one place.
+-- ======== FAMILY GROUPS (writes only via the security-definer RPCs below) ========
 
 -- 14) Families + members
 create table if not exists public.families (
@@ -38,8 +25,7 @@ create unique index if not exists family_members_one_dad_idx on public.family_me
 alter table public.families enable row level security;
 alter table public.family_members enable row level security;
 
--- Security-definer helper so the RLS policies below don't query
--- family_members through its own RLS (which would recurse).
+-- Security definer so the RLS policies don't recurse through family_members' own RLS.
 create or replace function public.my_family_id() returns uuid
 language sql stable security definer set search_path = public as $$
   select family_id from public.family_members where user_id = auth.uid()
@@ -67,8 +53,7 @@ begin
   return code;
 end $$;
 
--- Errors are raised with a stable machine-readable message (e.g.
--- 'already_in_family') that lib/family.js maps to Indonesian UI text.
+-- Errors are stable codes (e.g. 'already_in_family') mapped to UI text in lib/family.js.
 create or replace function public.create_family(p_name text, p_role text) returns json
 language plpgsql security definer set search_path = public as $$
 declare
@@ -111,9 +96,7 @@ begin
   return json_build_object('family_id', fam.id);
 end $$;
 
--- What the onboarding "join" screen shows before joining: the family's
--- name and which of mom/dad are already taken. Only reveals anything to
--- someone who already holds the code.
+-- Join-screen preview: family name + taken mom/dad roles; requires the code.
 create or replace function public.family_preview(p_code text) returns json
 language plpgsql stable security definer set search_path = public as $$
 declare
@@ -129,9 +112,7 @@ begin
   );
 end $$;
 
--- The family roster for the Profile page. profiles is owner-only, so the
--- other members' names/emails are read here (security definer), limited to
--- the caller's own family.
+-- Security definer: profiles is owner-only, so roster names/emails are read here.
 create or replace function public.get_family_roster() returns table (
   user_id uuid, role text, name text, email text, is_owner boolean, is_me boolean, joined_at timestamptz
 )
@@ -145,8 +126,7 @@ language sql stable security definer set search_path = public as $$
   order by case m.role when 'mom' then 1 when 'dad' then 2 else 3 end, m.joined_at
 $$;
 
--- Leaving: the owner hands ownership to the longest-standing other member;
--- the last member leaving deletes the family.
+-- Owner leaving hands ownership to the oldest member; the last one out deletes it.
 create or replace function public.leave_family() returns void
 language plpgsql security definer set search_path = public as $$
 declare
@@ -203,22 +183,13 @@ grant execute on function public.create_family(text, text), public.join_family(t
   public.remove_family_member(uuid), public.regenerate_invite_code()
   to authenticated;
 
--- 15) Per-member profile: who they are, nutrition mode, menu & career prefs
--- Birth date + sex pick the AKG 2019 defaults for regular/breastfeeding
--- mode (lib/akg.js). nutrition_mode: 'prenatal' (mom only, the original
--- Bloom behavior), 'lactation' (mom only, breastfeeding -- lactation_start
--- = baby's birth date picks the 0-6 vs 7-12 month AKG addition), or
--- 'regular'. menu_prefs: per-item on/off overrides of the role's default
--- menu (lib/family.js). career_prefs: { focus, kinds[], locations,
--- cv_summary } for Career radar's daily search + letter drafts.
+-- 15) Per-member profile: birth date + sex pick AKG 2019 defaults (lib/akg.js)
 alter table public.profiles add column if not exists birth_date date;
 alter table public.profiles add column if not exists sex text;
 alter table public.profiles drop constraint if exists profiles_sex_check;
 alter table public.profiles add constraint profiles_sex_check check (sex in ('male','female'));
 alter table public.profiles add column if not exists nutrition_mode text;
--- Backfill: every profile that existed before this feature belongs to a
--- prenatal-tracker user, so it keeps today's behavior. Rows created later
--- get 'regular' from the default below. No-op on re-runs (not null after).
+-- Backfill: pre-existing profiles are prenatal users; new rows default to 'regular'.
 update public.profiles set nutrition_mode = 'prenatal' where nutrition_mode is null;
 alter table public.profiles alter column nutrition_mode set default 'regular';
 alter table public.profiles alter column nutrition_mode set not null;
@@ -228,13 +199,7 @@ alter table public.profiles add column if not exists lactation_start date;
 alter table public.profiles add column if not exists menu_prefs jsonb not null default '{}'::jsonb;
 alter table public.profiles add column if not exists career_prefs jsonb not null default '{}'::jsonb;
 
--- 16) Career radar -- jobs, scholarships and programs, private per member
--- (owner-only RLS like every user table). Filled daily by
--- app/api/cron/career/route.js (source 'cron', via the service-role client)
--- and by hand from the Career radar page (source 'manual'). dedupe_key
--- (lib/career.js's buildDedupeKey -- normalized URL, else title+org) stops
--- the daily search re-adding something the member already has, even one
--- they dismissed.
+-- 16) Career radar; dedupe_key stops the daily cron re-adding items, even dismissed ones
 create table if not exists public.career_opportunities (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade default auth.uid(),
@@ -271,9 +236,7 @@ create policy "career_opportunities: owner update" on public.career_opportunitie
 drop policy if exists "career_opportunities: owner delete" on public.career_opportunities;
 create policy "career_opportunities: owner delete" on public.career_opportunities for delete using (auth.uid() = user_id);
 
--- One row per member per daily search run (the "last scan" line on the
--- Career radar page). Written only by the cron (service role); the member
--- can read their own.
+-- One row per member per daily search run; written only by the cron (service role).
 create table if not exists public.career_runs (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -288,17 +251,13 @@ alter table public.career_runs enable row level security;
 drop policy if exists "career_runs: owner select" on public.career_runs;
 create policy "career_runs: owner select" on public.career_runs for select using (auth.uid() = user_id);
 
--- 17) Lunch fun facts are now bucketed by nutrition mode too (a regular-mode
--- dad shouldn't get a pregnancy fact). Existing rows were all prenatal.
+-- 17) Lunch fun facts bucketed by nutrition mode (existing rows were all prenatal)
 alter table public.meal_fact_history add column if not exists mode text not null default 'prenatal';
 alter table public.meal_fact_history drop constraint if exists meal_fact_history_mode_check;
 alter table public.meal_fact_history add constraint meal_fact_history_mode_check check (mode in ('prenatal','lactation','regular'));
 create index if not exists meal_fact_history_mode_bucket_created_idx on public.meal_fact_history (kind, mode, trimester, created_at desc);
 
--- Prenatal / breastfeeding modes are mom-only, enforced here too (not just
--- in the UI): a family member with another role can't set them. Someone
--- not in a family yet (e.g. an existing prenatal user before onboarding)
--- is left alone.
+-- Prenatal/lactation modes are mom-only, enforced in the DB (users without a family exempt).
 create or replace function public.enforce_nutrition_mode_role() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
