@@ -29,9 +29,14 @@ const TRIMESTER_LABEL = { t1: "Trimester 1", t2: "Trimester 2", t3: "Trimester 3
 // entry predates it -- computeGestationalAge already returns null for
 // both cases, so there's nothing to invent here; the caller just doesn't
 // render a label rather than guessing.
+//
+// Also null past week 42: once Mom has had the baby and switched mode, her
+// new entries shouldn't read "Minggu ke-55", while entries written during
+// the pregnancy keep their label. Dad/kid never have an HPHT.
+const MAX_LABEL_WEEKS = 42;
 function weekTrimesterLabel(hpht, entryDate) {
   const ga = computeGestationalAge(hpht, entryDate);
-  if (!ga) return null;
+  if (!ga || ga.weeks > MAX_LABEL_WEEKS) return null;
   return `Minggu ke-${ga.weeks} · ${TRIMESTER_LABEL[trimesterForWeeks(ga.weeks)]}`;
 }
 
@@ -328,7 +333,7 @@ export default function JournalPage() {
       const res = await fetch("/api/journal/transcribe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ audio: { base64, mimeType: voice.mimeType } }),
+        body: JSON.stringify({ audio: { base64, mimeType: voice.mimeType }, mode: member.mode || "prenatal" }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -690,7 +695,9 @@ export default function JournalPage() {
       <AppNav member={member} onLogout={handleLogout} />
 
       <div className="bloom-header">
-        <p className="bloom-eyebrow">Jurnal · kehamilan</p>
+        <p className="bloom-eyebrow">
+          Jurnal · {member.mode === "prenatal" ? "kehamilan" : member.mode === "lactation" ? "menyusui" : "harian"}
+        </p>
         <h1 className="bloom-title">Jurnal</h1>
         <p className="bloom-sub">
           Catat perasaan, gejala, atau momen kecil hari ini — bisa lewat teks, foto, video, atau

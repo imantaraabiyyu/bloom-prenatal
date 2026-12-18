@@ -711,3 +711,21 @@ button, input { font-family: inherit; }
 .inline-field { display: flex; gap: 8px; align-items: center; }
 .inline-field input { flex: 1; }
 .user-role { color: var(--text-dimmer); font-weight: 400; }
+
+/* ---------- Profile: family, menu, career prefs ---------- */
+.invite-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
+.invite-label { font-size: 12.5px; color: var(--text-dim); }
+.invite-code { font-family: 'IBM Plex Mono', monospace; font-size: 18px; letter-spacing: .18em; padding: 6px 12px; border-radius: 10px; background: rgba(227,182,94,0.12); color: var(--accent); }
+.invite-row .btn-ghost { display: inline-flex; align-items: center; gap: 6px; }
+.family-roster { display: flex; flex-direction: column; gap: 8px; }
+.family-member { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: rgba(243,237,233,0.04); }
+.avatar.small { width: 30px; height: 30px; font-size: 13px; flex-shrink: 0; }
+.family-member-info { flex: 1; min-width: 0; }
+.family-member-name { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.family-member-meta { font-size: 12px; color: var(--text-dimmer); }
+.menu-toggle-list { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.menu-toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; min-height: 36px; }
+.menu-toggle input { width: 18px; height: 18px; accent-color: var(--accent); }
+.menu-toggle.locked { color: var(--text-dimmer); cursor: default; }
+.profile-textarea, .profile-input { width: 100%; box-sizing: border-box; margin-bottom: 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(243,237,233,0.14); background: rgba(0,0,0,0.2); color: var(--text); font: inherit; font-size: 14px; resize: vertical; }
+.profile-textarea:focus, .profile-input:focus { outline: none; border-color: var(--accent); }
