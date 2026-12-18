@@ -322,8 +322,9 @@ app/
   dashboard/page.js       → dashboard utama (rings, checklist vitamin, tren, riwayat)
   dashboard/journal/page.js → jurnal harian (catatan + mood + foto/video/voice note,
                                transkrip AI dari voice note sebelum catatan disimpan)
-  dashboard/chat/page.js  → chat gizi AI (kirim foto makanan, dapat analisis + insight,
-                             riwayat chat tersimpan, "Simpan ke Dashboard" per hasil analisis)
+  dashboard/chat/page.js  → chat gizi AI layar penuh (kirim foto makanan/label, hasil
+                             analisis jadi kartu gizi + "Simpan ke menu hari ini", riwayat
+                             sesi, salin pesan, saran pertanyaan sesuai mode)
   dashboard/profile/page.js → profil: nama, keluarga (anggota + kode undangan), tanggal
                                lahir & jenis kelamin (untuk AKG), mode gizi (Ibu), menu,
                                preferensi Career radar, notifikasi, berat badan, konfigurasi
@@ -375,6 +376,8 @@ lib/
                             (/login, /onboarding, halaman yang tidak ada di menu)
   kicks.js               → logika murni penghitung tendangan (aturan Buku KIA 10 gerakan
                             dalam 2 jam, ulangi, 12 jam → faskes; ringkasan, grafik 7 hari)
+  chatFormat.js          → tampilan chat: markdown aman (tebal/daftar), chip gizi, label
+                            hari & jam, saran pertanyaan per mode
   career.js              → logika murni Career radar (deadline, filter, dedupe, sanitasi
                             hasil pencarian, prompt)
   pregnancy.js           → usia kehamilan/HPL dari HPHT (Naegele's rule), dihitung bukan disimpan
