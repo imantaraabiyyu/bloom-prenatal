@@ -84,3 +84,18 @@ on conflict (user_id, dedupe_key) do nothing;
 
 insert into public.career_runs (user_id, run_date, added) values
   ('22222222-2222-2222-2222-222222222222', '2026-12-18', 4);
+
+-- Mom's kick counter history: five finished sessions over the last 5 days
+-- (relative to the reset date, times in WIB), one of them under the
+-- 10-in-2-hours goal.
+insert into public.kick_sessions (user_id, date, started_at, ended_at, end_reason, kick_offsets, note) values
+  ('11111111-1111-1111-1111-111111111111', current_date - 5, ((current_date - 5) + time '20:05') at time zone 'Asia/Jakarta', ((current_date - 5) + time '20:31') at time zone 'Asia/Jakarta', 'goal',
+   '{40,150,290,420,600,780,930,1100,1350,1560}', 'Setelah makan malam'),
+  ('11111111-1111-1111-1111-111111111111', current_date - 4, ((current_date - 4) + time '19:40') at time zone 'Asia/Jakarta', ((current_date - 4) + time '20:02') at time zone 'Asia/Jakarta', 'goal',
+   '{30,110,240,330,470,610,800,950,1100,1320}', ''),
+  ('11111111-1111-1111-1111-111111111111', current_date - 3, ((current_date - 3) + time '13:10') at time zone 'Asia/Jakarta', ((current_date - 3) + time '15:10') at time zone 'Asia/Jakarta', 'timeout',
+   '{300,900,1800,2700,3900,5200,6500}', 'Siang, habis rapat'),
+  ('11111111-1111-1111-1111-111111111111', current_date - 3, ((current_date - 3) + time '15:30') at time zone 'Asia/Jakarta', ((current_date - 3) + time '16:08') at time zone 'Asia/Jakarta', 'goal',
+   '{60,200,380,520,760,980,1300,1650,1900,2280}', 'Miring kiri, sesudah minum jus'),
+  ('11111111-1111-1111-1111-111111111111', current_date - 1, ((current_date - 1) + time '21:00') at time zone 'Asia/Jakarta', ((current_date - 1) + time '21:19') at time zone 'Asia/Jakarta', 'goal',
+   '{20,90,180,300,410,560,700,850,990,1140}', '');
