@@ -8,6 +8,10 @@ masing-masing:
   trimester, khusus Ibu), **Menyusui** (khusus Ibu), atau **Reguler** (AKG 2019,
   Permenkes 28/2019, sesuai usia & jenis kelamin — Ayah, Anak, dan Ibu setelah
   melahirkan).
+- **Penghitung tendangan** (khusus Ibu di mode Kehamilan) — sentuh gambar kaki
+  tiap kali si kecil bergerak; target Buku KIA minimal 10 gerakan dalam 2 jam
+  (dianjurkan mulai usia 28 minggu). Riwayat, grafik 7 hari, dan pengingat
+  pukul 19:00 kalau hari itu belum menghitung.
 - **Jurnal**, **Chat gizi AI** (gaya bicaranya ikut mode/usia), dan
   **Career radar** — daftar lowongan kerja, beasiswa, dan program yang dicari
   otomatis tiap pagi sesuai preferensi tiap anggota.
@@ -48,6 +52,11 @@ pribadi/keluarga, dan tetap di-deploy ke Vercel.
 > file — bagian itu aman dijalankan ulang. Profil yang sudah ada otomatis
 > tetap di mode Kehamilan. Setelah itu, saat login berikutnya tiap akun diminta
 > membuat keluarga (dapat kode undangan) atau bergabung dengan kode.
+>
+> **Update penghitung tendangan:** kalau bagian FAMILY GROUPS sudah pernah
+> dijalankan, cukup jalankan bagian mulai dari baris
+> `-- 18) Kick counter (penghitung tendangan)` sampai akhir file (aman
+> dijalankan ulang). Menjalankan seluruh bagian FAMILY GROUPS lagi juga aman.
 
 ### 3. Ambil API key
 
@@ -150,7 +159,8 @@ tidak terpengaruh.
 Bloom bisa kirim 4 pengingat lewat Web Push tiap hari (jam WIB): **07:00**
 pagi (sapaan + semangat/fakta kehamilan), **12:00** siang (ajakan makan siang
 + fakta gizi), **19:00** malam (cuma kalau menu atau vitamin hari itu belum
-dicatat), dan **21:30** menjelang tidur (pengingat istirahat + afirmasi).
+dicatat — atau, untuk Ibu di mode Kehamilan mulai minggu ke-28, belum
+menghitung tendangan hari itu), dan **21:30** menjelang tidur (pengingat istirahat + afirmasi).
 Diaktifkan per pengguna lewat tombol di tab **Profil**.
 
 Ini murni web push bawaan browser (VAPID) — bukan lewat layanan pihak ketiga
@@ -318,6 +328,9 @@ app/
                                lahir & jenis kelamin (untuk AKG), mode gizi (Ibu), menu,
                                preferensi Career radar, notifikasi, berat badan, konfigurasi
                                nutrisi; usia kehamilan/HPL & calon nama bayi di mode Kehamilan
+  dashboard/kicks/page.js → penghitung tendangan (Ibu, mode Kehamilan): tombol kaki,
+                               cincin 2 jam (30/60/90 menit), batalkan tap, riwayat, grafik
+                               7 hari, catatan per sesi — dibuka dari kartu di Dashboard
   dashboard/career/page.js → Career radar: daftar peluang pribadi (deadline, status,
                                catatan, draf surat lamaran AI, tambah manual)
   onboarding/page.js      → buat keluarga atau gabung pakai kode undangan (sekali, untuk
@@ -360,6 +373,8 @@ lib/
                             Ibu), kode undangan
   useMember.js           → hook client: sesi + profil + keluarga + menu, plus redirect
                             (/login, /onboarding, halaman yang tidak ada di menu)
+  kicks.js               → logika murni penghitung tendangan (aturan Buku KIA 10 gerakan
+                            dalam 2 jam, ulangi, 12 jam → faskes; ringkasan, grafik 7 hari)
   career.js              → logika murni Career radar (deadline, filter, dedupe, sanitasi
                             hasil pencarian, prompt)
   pregnancy.js           → usia kehamilan/HPL dari HPHT (Naegele's rule), dihitung bukan disimpan
