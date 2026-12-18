@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { getSupabaseClient } from "@/lib/supabaseClient";
+import AppNav from "@/components/AppNav";
+import { useMember } from "@/lib/useMember";
 import ConfirmButton from "@/components/ConfirmButton";
 import { classifyChatError, buildBubbleCopyText } from "@/lib/chatErrors";
 import {
@@ -10,11 +12,9 @@ import {
   todayISO, vitaminItemToRow, buildExtraNutrientsMap,
 } from "@/lib/nutrition";
 import {
-  Home, NotebookText, MessageCircle, User, X, Check, Paperclip,
-  Camera, Images, AlertTriangle, History, Plus,
-  Image as ImageIcon, // aliased -- this file's resizeImageForChat uses the
+  X, Check, Paperclip, Camera, Images, AlertTriangle, History, Plus, Image as ImageIcon, // aliased -- this file's resizeImageForChat uses the
                        // real global `new Image()`, which a same-named
-                       // import would shadow and silently break
+                       // import would shadow and silently break,
 } from "lucide-react";
 
 // Downscales a photo client-side before it ever leaves the browser — phone
@@ -125,6 +125,7 @@ async function copyToClipboard(text) {
 
 export default function ChatPage() {
   const router = useRouter();
+  const member = useMember();
   const supabase = useMemo(() => {
     try { return getSupabaseClient(); } catch (e) { return null; }
   }, []);
@@ -542,19 +543,7 @@ export default function ChatPage() {
 
   return (
     <div className="wrap chat-page">
-      <div className="topbar">
-        <div className="topbar-left">
-          <div className="avatar">{(user?.email || "?").charAt(0).toUpperCase()}</div>
-          <span className="user-name">{user?.email}</span>
-        </div>
-        <div className="topbar-nav">
-          <Link href="/dashboard" className="nav-link"><Home size={19} /><span>Dashboard</span></Link>
-          <Link href="/dashboard/journal" className="nav-link"><NotebookText size={19} /><span>Jurnal</span></Link>
-          <Link href="/dashboard/chat" className="nav-link active"><MessageCircle size={19} /><span>Chat</span></Link>
-          <Link href="/dashboard/profile" className="nav-link"><User size={19} /><span>Profil</span></Link>
-        </div>
-        <button className="btn-ghost" onClick={handleLogout}>Keluar</button>
-      </div>
+      <AppNav member={member} onLogout={handleLogout} />
 
       <div className="bloom-header">
         <p className="bloom-eyebrow">Chat gizi · AI</p>

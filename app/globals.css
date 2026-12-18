@@ -700,3 +700,14 @@ button, input { font-family: inherit; }
   }
   .mini-calendar-header button { width: 36px; height: 36px; }
 }
+
+/* ---------- Family: onboarding + shared choice chips ---------- */
+.onboarding-card { max-width: 440px; }
+.choice-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.choice-btn { flex: 1 1 auto; min-height: 40px; padding: 8px 14px; border-radius: 100px; border: 1px solid rgba(243,237,233,0.18); background: rgba(243,237,233,0.04); color: var(--text-dim); font-size: 13px; cursor: pointer; }
+.choice-btn:hover:not(:disabled) { color: var(--text); border-color: rgba(243,237,233,0.32); }
+.choice-btn.active { background: var(--accent); color: #2B1B2E; border-color: var(--accent); font-weight: 600; }
+.choice-btn:disabled { opacity: .45; cursor: not-allowed; }
+.inline-field { display: flex; gap: 8px; align-items: center; }
+.inline-field input { flex: 1; }
+.user-role { color: var(--text-dimmer); font-weight: 400; }

@@ -3,9 +3,11 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { getSupabaseClient } from "@/lib/supabaseClient";
+import AppNav from "@/components/AppNav";
+import { useMember } from "@/lib/useMember";
 import ConfirmButton from "@/components/ConfirmButton";
 import HelpTip from "@/components/HelpTip";
-import { Home, NotebookText, MessageCircle, User, X, Star, AlertTriangle, Scale, Target } from "lucide-react";
+import { Home, X, Star, AlertTriangle, Scale, Target } from "lucide-react";
 import {
   todayISO, ALL_TRACKED_NUTRIENTS,
   resolveEffectiveGoals, collectKnownExtraNutrientSlugs, slugifyNutrientLabel,
@@ -41,6 +43,7 @@ const CUSTOM_FREE_TEXT = "__custom__";
 
 export default function ProfilePage() {
   const router = useRouter();
+  const member = useMember();
   const supabase = useMemo(() => {
     try { return getSupabaseClient(); } catch (e) { return null; }
   }, []);
@@ -561,19 +564,7 @@ export default function ProfilePage() {
 
   return (
     <div className="wrap">
-      <div className="topbar">
-        <div className="topbar-left">
-          <div className="avatar">{(user?.email || "?").charAt(0).toUpperCase()}</div>
-          <span className="user-name">{user?.email}</span>
-        </div>
-        <div className="topbar-nav">
-          <Link href="/dashboard" className="nav-link"><Home size={19} /><span>Dashboard</span></Link>
-          <Link href="/dashboard/journal" className="nav-link"><NotebookText size={19} /><span>Jurnal</span></Link>
-          <Link href="/dashboard/chat" className="nav-link"><MessageCircle size={19} /><span>Chat</span></Link>
-          <Link href="/dashboard/profile" className="nav-link active"><User size={19} /><span>Profil</span></Link>
-        </div>
-        <button className="btn-ghost" onClick={handleLogout}>Keluar</button>
-      </div>
+      <AppNav member={member} onLogout={handleLogout} />
 
       <div className="bloom-header">
         <p className="bloom-eyebrow">Profil · kehamilan</p>
