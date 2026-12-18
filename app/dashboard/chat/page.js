@@ -549,7 +549,7 @@ export default function ChatPage() {
         <p className="bloom-eyebrow">Chat gizi · AI</p>
         <h1 className="bloom-title">Chat</h1>
         <p className="bloom-sub">
-          Ngobrol santai soal kehamilan & gizi, ceritakan/kirim foto makananmu, atau foto label
+          Ngobrol santai soal {member.mode === "prenatal" ? "kehamilan" : member.mode === "lactation" ? "menyusui" : "pola makan"} & gizi, ceritakan/kirim foto makananmu, atau foto label
           vitamin/suplemen (dari kemasan atau resep dokter) dan label gizi kemasan makanan/minuman —
           Bloom akan menganalisisnya dan kamu tinggal simpan ke Dashboard.
         </p>
@@ -766,8 +766,8 @@ export default function ChatPage() {
       </div>
 
       <p className="disclaimer">
-        Balasan Bloom dibuat oleh AI (Gemini) — obrolan umum soal gizi/kehamilan bersifat informasi
-        umum, bukan pengganti konsultasi dokter/bidan. Perkiraan gizi dari menu yang diceritakan/difoto
+        Balasan Bloom dibuat oleh AI (Gemini) — obrolan umum soal {member.mode === "prenatal" ? "gizi/kehamilan" : "gizi/kesehatan"} bersifat informasi
+        umum, bukan pengganti konsultasi {member.mode === "regular" ? "dokter/ahli gizi" : "dokter/bidan"}. Perkiraan gizi dari menu yang diceritakan/difoto
         juga estimasi kasar, bukan pengukuran presisi; hasil baca label kemasan/vitamin juga bisa
         salah baca — cek lagi ke kemasan aslinya kalau ragu. Klik "Simpan ke Dashboard" untuk
         menambahkan menu atau vitamin yang terdeteksi (bisa dihapus dari Dashboard kapan saja).

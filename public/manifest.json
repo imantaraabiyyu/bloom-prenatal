@@ -1,7 +1,7 @@
 {
-  "name": "Bloom — Pelacak Gizi Kehamilan",
+  "name": "Bloom — Tumbuh Bersama Keluarga",
   "short_name": "Bloom",
-  "description": "Catat menu harian dan vitamin kehamilan, lihat apakah kebutuhan gizi harian sudah tercukupi.",
+  "description": "Pelacak gizi untuk seluruh keluarga (termasuk mode kehamilan & menyusui), jurnal, dan Career radar.",
   "start_url": "/dashboard",
   "display": "standalone",
   "background_color": "#251722",
