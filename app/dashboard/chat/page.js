@@ -9,7 +9,7 @@ import ConfirmButton from "@/components/ConfirmButton";
 import { classifyChatError } from "@/lib/chatErrors";
 import {
   parseRichText, stripMarkdown, nutrientChips, plainAnalysisText, formatNumberID,
-  withDaySeparators, formatMsgTime, chatSuggestions,
+  withDaySeparators, formatMsgTime, chatSuggestions, isSendKey,
 } from "@/lib/chatFormat";
 import { ageInYears } from "@/lib/akg";
 import {
@@ -159,7 +159,6 @@ export default function ChatPage() {
   const [toast, setToast] = useState(null); // "✓ Tersalin" pop-up (a key, so it re-animates)
   const [menuOpen, setMenuOpen] = useState(false);
   const [showJump, setShowJump] = useState(false);
-  const [coarsePointer, setCoarsePointer] = useState(false); // touch screen: Enter = newline
   const threadRef = useRef(null);
   const nearBottomRef = useRef(true);
   const forceScrollRef = useRef(true);
@@ -241,7 +240,6 @@ export default function ChatPage() {
   }
 
   useEffect(() => {
-    setCoarsePointer(!!window.matchMedia?.("(pointer: coarse)").matches);
     return () => clearTimeout(toastTimer.current);
   }, []);
 
@@ -858,10 +856,11 @@ export default function ChatPage() {
                 rows={1}
                 placeholder={pendingImage ? "Tambahkan keterangan (opsional)…" : "Tulis pesan…"}
                 aria-label="Pesan"
+                enterKeyHint="send"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey && !coarsePointer && !e.nativeEvent.isComposing) { e.preventDefault(); handleSend(); }
+                  if (isSendKey({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing })) { e.preventDefault(); handleSend(); }
                 }}
                 onPaste={handlePaste}
               />
