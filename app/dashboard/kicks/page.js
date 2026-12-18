@@ -28,15 +28,21 @@ const RING_R = 106;
 const LABEL_R = 140;
 const CIRC = 2 * Math.PI * RING_R;
 
+// A footprint: sole (wide ball, inner arch, round heel) plus five toes on
+// an arc that follows the ball of the foot (centre ≈ 30.5,31, radius 11),
+// shrinking toward the little toe. Each toe sits at radius 11 + r + 2.8 and
+// neighbours are spaced r1 + r2 + 2.8 apart, so with the 2px stroke there's
+// an even ~0.8 gap everywhere — no outline touches another or the sole.
 function FootIcon({ size = 64 }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
-      <path d="M26 20c8.5-.5 14 5.5 13.5 14-.3 5.5-3.3 8.4-3.6 13-.4 6.5-4.4 11-10.6 11-6.4 0-10.3-4.6-9.8-10.5.4-4.9 3.2-7.6 3.1-12.3-.1-3.1-2.6-5.6-2.5-8.8.2-3.9 4-6.2 9.9-6.4z" />
-      <circle cx="29" cy="9" r="4.6" />
-      <circle cx="38.6" cy="11" r="3.4" />
-      <circle cx="45.4" cy="15.4" r="2.8" />
-      <circle cx="50.2" cy="21" r="2.3" />
-      <circle cx="53" cy="27" r="1.9" />
+    <svg width={size} height={size} viewBox="7 6.3 52 56" fill="none" stroke="currentColor" strokeWidth="2"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M31 21C38 21 42.5 26 41.6 33C40.9 38.6 37.8 42.2 36.6 47.5C35.2 54 31.6 59.5 25.8 59.5C20.6 59.5 18.2 55.4 19.2 50.6C20 46.6 23.2 43.8 23 39.6C22.8 36 19.4 33.6 19.6 29C19.8 24.2 24.4 21 31 21Z" />
+      <ellipse cx="24.2" cy="13.7" rx="3.8" ry="4.6" transform="rotate(-20 24.2 13.7)" />
+      <circle cx="34" cy="14.7" r="2.9" />
+      <circle cx="41.1" cy="18.8" r="2.4" />
+      <circle cx="45.2" cy="25.1" r="2" />
+      <circle cx="46" cy="31.8" r="1.7" />
     </svg>
   );
 }
