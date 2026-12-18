@@ -38,6 +38,9 @@ export async function POST(request) {
   }
 
   const audio = body?.audio;
+  // Only changes the prompt's wording ("jurnal kehamilan" vs "jurnal"), so
+  // the client-sent value is fine; anything unexpected falls back to prenatal.
+  const mode = ["prenatal", "lactation", "regular"].includes(body?.mode) ? body.mode : "prenatal";
   if (!audio?.base64 || !audio?.mimeType) {
     return NextResponse.json({ error: "Lampirkan audio voice note dulu." }, { status: 400 });
   }
@@ -50,7 +53,7 @@ export async function POST(request) {
     async start(controller) {
       const send = (obj) => controller.enqueue(encoder.encode(JSON.stringify(obj) + "\n"));
       try {
-        const result = await streamTranscribeVoiceNote({ base64: audio.base64, mimeType: audio.mimeType }, (progress) => {
+        const result = await streamTranscribeVoiceNote({ base64: audio.base64, mimeType: audio.mimeType, mode }, (progress) => {
           send({ type: "progress", ...progress });
         });
         send({ type: "done", result });
