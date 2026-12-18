@@ -429,7 +429,7 @@ export default function ProfilePage() {
 
   // Upsert on (user_id, date) -- logging again for a date already saved
   // overwrites its value instead of creating a duplicate row (see
-  // supabase/schema.sql's unique(user_id, date) on weight_logs) -- same
+  // the baseline migration's unique(user_id, date) on weight_logs) -- same
   // logic the Dashboard version of this feature had.
   async function handleSaveWeight() {
     setWeightError("");

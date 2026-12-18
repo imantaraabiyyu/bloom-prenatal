@@ -286,7 +286,7 @@ export default function Dashboard() {
 
   // Custom (non-ALL_TRACKED_NUTRIENTS) nutrients from every checked vitamin
   // AND every meal logged that day — meals gained their own extra_nutrients
-  // column alongside vitamins' (supabase/schema.sql), so an ad-hoc
+  // column alongside vitamins' (supabase/migrations/), so an ad-hoc
   // composition fact Gemini found on a food label shows up here too.
   // Informational only, no target/ring (see lib/nutrition.js).
   function extraTotals(date) {

@@ -23,7 +23,7 @@ const WEIGHT_NUDGE_WINDOW_DAYS = 6;
 // Same 7-day-inclusive-of-today window, for the lunch slot's shared fun
 // fact: a bucket's own meal_fact_history isn't allowed to repeat within
 // this many days back (see lib/gemini.js's generateMealFact avoid-list and
-// supabase/schema.sql's meal_fact_history).
+// the baseline migration's meal_fact_history).
 const MEAL_FACT_HISTORY_WINDOW_DAYS = 6;
 
 // The one scheduled sender behind all 4 daily slots (see vercel.json):
@@ -196,7 +196,7 @@ export async function GET(request) {
   // Only the lunch slot's fun fact is shared: ONE Gemini call per distinct
   // trimester bucket present among today's subscribers ("t1"/"t2"/"t3"/
   // "unknown" for no profiles.hpht set), not once per user -- see
-  // lib/gemini.js's generateMealFact and supabase/schema.sql's
+  // lib/gemini.js's generateMealFact and the baseline migration's
   // meal_fact_history. bucketKeyForUser mirrors the same
   // computeGestationalAge -> trimesterForWeeks pipeline the per-user loop
   // below still uses for morning/dinner/night's own (untouched, per-user)

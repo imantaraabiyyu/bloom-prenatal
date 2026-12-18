@@ -10,6 +10,9 @@
     "dev:up": "supabase start && sh scripts/docker-env.sh && docker compose up --build",
     "dev:down": "docker compose down && supabase stop",
     "db:reset": "supabase db reset",
+    "db:migration": "supabase migration new",
+    "db:link": "supabase link",
+    "db:push": "supabase db push",
     "cron:local": "sh scripts/cron-local.sh"
   },
   "dependencies": {

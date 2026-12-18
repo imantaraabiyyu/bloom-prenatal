@@ -5,7 +5,7 @@ import { getSupabaseServerClient } from "@/lib/supabaseServer";
 // cookie-session auth pattern as app/api/nutrition-chat/route.js and
 // app/api/journal/transcribe/route.js. No service-role client needed here:
 // a user writing/deleting their own subscription is exactly what RLS is
-// already scoped to allow (see supabase/schema.sql's "push_subscriptions:
+// already scoped to allow (see the baseline migration's "push_subscriptions:
 // owner *" policies).
 
 export async function POST(request) {

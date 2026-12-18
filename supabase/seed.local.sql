@@ -1,5 +1,5 @@
 -- Local-dev seed data. Loaded ONLY by the local Supabase stack, after
--- schema.sql, on `npm run db:reset` / first `supabase start` (see
+-- supabase/migrations/, on `npm run db:reset` / first `supabase start` (see
 -- supabase/config.toml [db.seed]). NEVER run this on the hosted database.
 --
 -- Demo accounts (password for all: bloom123):

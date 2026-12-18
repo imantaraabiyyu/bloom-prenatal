@@ -125,7 +125,7 @@ function NutrientChips({ item }) {
 
 // One entry per past turn, used as Gemini's conversation context — never
 // includes past photos (those aren't stored, see chat_messages in
-// supabase/schema.sql), just a placeholder so the model knows one was sent.
+// supabase/migrations/), just a placeholder so the model knows one was sent.
 function toHistoryEntry(m) {
   if (m.isError) return null;
   if (m.analysis?.category === "vitamin") return { role: m.role, text: formatVitaminAnalysisText(m.analysis) };
@@ -613,7 +613,7 @@ export default function ChatPage() {
   }
 
   // Deletes one session — its messages cascade-delete with it (see the
-  // session_id FK's `on delete cascade` in supabase/schema.sql), no separate
+  // session_id FK's `on delete cascade` in supabase/migrations/), no separate
   // chat_messages cleanup needed. Keeps the page usable afterward: switches
   // to whatever's now most recent, or spins up a fresh empty session if that
   // was the user's last one, so there's never a moment with zero sessions.
