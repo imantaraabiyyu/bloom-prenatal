@@ -341,10 +341,13 @@ app/
   dashboard/chat/page.js  → chat gizi AI layar penuh (kirim foto makanan/label, hasil
                              analisis jadi kartu gizi + "Simpan ke menu hari ini", riwayat
                              sesi, salin pesan, saran pertanyaan sesuai mode)
-  dashboard/profile/page.js → profil: nama, keluarga (anggota + kode undangan), tanggal
-                               lahir & jenis kelamin (untuk AKG), mode gizi (Ibu), menu,
-                               preferensi Career radar, notifikasi, berat badan, konfigurasi
-                               nutrisi; usia kehamilan/HPL & calon nama bayi di mode Kehamilan
+  dashboard/profile/page.js → profil dalam tab sticky (lib/profileTabs.js, tab aktif di URL
+                               hash #akun/#dashboard/#kehamilan/#karier): Akun (nama, keluarga,
+                               notifikasi, menu) · Dashboard (tanggal lahir & jenis kelamin
+                               untuk AKG, mode gizi Ibu, konfigurasi nutrisi, berat badan) ·
+                               Kehamilan (mode Kehamilan saja: usia kehamilan/HPL, BB/TB
+                               sebelum hamil, calon nama bayi) · Karier (preferensi Career
+                               radar). Tab menu yang dimatikan tetap tampil tapi terkunci
   dashboard/kicks/page.js → penghitung tendangan (Ibu, mode Kehamilan): tombol kaki,
                                cincin 2 jam (30/60/90 menit), batalkan tap, riwayat, grafik
                                7 hari, catatan per sesi — dibuka dari kartu di Dashboard
