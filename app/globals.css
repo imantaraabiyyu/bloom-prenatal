@@ -695,6 +695,39 @@ button, input { font-family: inherit; }
 .profile-textarea, .profile-input { width: 100%; box-sizing: border-box; margin-bottom: 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(243,237,233,0.14); background: rgba(0,0,0,0.2); color: var(--text); font: inherit; font-size: 14px; resize: vertical; }
 .profile-textarea:focus, .profile-input:focus { outline: none; border-color: var(--accent); }
 
+/* ---------- Profile tabs (sticky; solid bg since the page bg is a gradient) ---------- */
+.profile-tabs {
+  position: sticky; top: calc(8px + env(safe-area-inset-top)); z-index: 30;
+  max-width: 920px; margin: 0 auto 18px; display: flex; gap: 4px; padding: 5px;
+  border-radius: 16px; border: 1px solid var(--panel-border);
+  background: rgba(28,18,25,0.94); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 6px 20px rgba(0,0,0,0.3);
+}
+.profile-tab {
+  flex: 1 1 0; min-width: 0; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  padding: 7px 4px; border: none; border-radius: 12px; background: none; color: var(--text-dimmer);
+  font-size: 12.5px; cursor: pointer; position: relative;
+}
+.profile-tab:hover:not(.active):not(.locked) { color: var(--text); background: rgba(243,237,233,0.05); }
+.profile-tab.active { color: var(--accent); background: rgba(227,182,94,0.12); font-weight: 600; }
+.profile-tab.active::after { content: ""; position: absolute; left: 28%; right: 28%; bottom: 3px; height: 2px; border-radius: 2px; background: var(--accent); }
+.profile-tab.locked { opacity: .45; cursor: not-allowed; }
+.profile-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.profile-tab-icon { position: relative; display: inline-flex; }
+.profile-tab-lock { position: absolute; right: -8px; bottom: -3px; padding: 1px; border-radius: 50%; background: #1c1219; }
+.profile-tab-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-tab-hint {
+  max-width: 920px; margin: -8px auto 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 10px 12px; border-radius: 12px; font-size: 13px; color: var(--text-dim);
+  background: rgba(227,182,94,0.08); border: 1px solid rgba(227,182,94,0.25);
+}
+.profile-tab-hint span { flex: 1 1 180px; }
+.profile-tab-link { background: none; border: none; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
+@media (max-width: 560px) {
+  .profile-tabs { margin-bottom: 14px; padding: 4px; gap: 2px; }
+  .profile-tab { font-size: 11px; min-height: 50px; padding: 6px 2px; }
+}
+
 /* ---------- Career radar ---------- */
 .career-run { margin: 10px 0 0; font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: var(--text-dimmer); }
 .career-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 18px; }
