@@ -31,32 +31,50 @@ pribadi/keluarga, dan tetap di-deploy ke Vercel.
    (mis. Singapore), buat password database (simpan baik-baik, jarang dipakai manual).
 3. Tunggu ~1-2 menit sampai project siap.
 
-### 2. Buat tabel database + storage bucket jurnal
+### 2. Buat tabel database (migrasi)
 
-1. Di dashboard Supabase, buka **SQL Editor** (ikon di sidebar kiri) → **New query**.
-2. Copy-paste seluruh isi file `supabase/schema.sql` yang ada di folder ini.
-3. Klik **Run**. Ini akan membuat tabel-tabel (`profiles`, `meals`, `vitamins`,
-   `vitamin_checks`, `journal_entries`, `journal_attachments`, `baby_names`,
-   `chat_messages`, `weight_logs`, `families`, `family_members`, `career_opportunities`,
-   `career_runs`, …) lengkap dengan Row Level Security — jadi tiap pengguna
-   hanya bisa lihat & ubah datanya sendiri — **dan** sebuah Storage bucket
-   privat `journal-media` (untuk foto/video/voice note di jurnal) dengan batas
-   45MB per file dan RLS yang sama (per-pemilik). Aman dijalankan ulang kalau
-   nanti ada update skema — tabel & bucket yang sudah ada tidak akan
-   tertimpa/hilang datanya.
+Skema database ada di `supabase/migrations/`, satu file per perubahan
+(`<versi>_<nama>.sql`), dijalankan berurutan dan dicatat di database lewat
+Supabase CLI (sudah terpasang sebagai devDependency):
 
-> **Update ke versi keluarga (database yang sudah ada):** jangan jalankan ulang
-> seluruh file (bagian-bagian lama memakai `create policy` tanpa `if not exists`
-> dan akan error). Jalankan **hanya** bagian mulai dari baris
-> `-- ================= FAMILY GROUPS (keluarga) =================` sampai akhir
-> file — bagian itu aman dijalankan ulang. Profil yang sudah ada otomatis
-> tetap di mode Kehamilan. Setelah itu, saat login berikutnya tiap akun diminta
-> membuat keluarga (dapat kode undangan) atau bergabung dengan kode.
->
-> **Update penghitung tendangan:** kalau bagian FAMILY GROUPS sudah pernah
-> dijalankan, cukup jalankan bagian mulai dari baris
-> `-- 18) Kick counter (penghitung tendangan)` sampai akhir file (aman
-> dijalankan ulang). Menjalankan seluruh bagian FAMILY GROUPS lagi juga aman.
+| Versi | File | Isi |
+|---|---|---|
+| 20260910040407 | `baseline.sql` | tabel dasar (profil, menu, vitamin, jurnal + bucket `journal-media`, chat, push, berat badan, target gizi) |
+| 20261218034250 | `family_groups_career_radar.sql` | grup keluarga & peran, mode gizi/menu per anggota, Career radar |
+| 20261218073605 | `kick_counter.sql` | penghitung tendangan |
+
+Semua tabel memakai Row Level Security — tiap pengguna hanya bisa lihat &
+ubah datanya sendiri.
+
+1. Hubungkan project (sekali saja; butuh password database dari langkah 1):
+   ```bash
+   npx supabase login
+   npm run db:link -- --project-ref <project-ref>   # ref ada di URL dashboard Supabase
+   ```
+2. **Project baru (database kosong):** `npm run db:push` — menjalankan semua migrasi.
+3. **Database yang sudah dipakai sebelum ada folder migrasi** (dibuat dari
+   `schema.sql` lama): tandai baseline sebagai sudah terpasang dulu, baru push:
+   ```bash
+   npx supabase migration repair --status applied 20260910040407
+   npm run db:push        # cuma menjalankan migrasi yang belum tercatat
+   ```
+   Profil yang sudah ada otomatis tetap di mode Kehamilan; saat login berikutnya
+   tiap akun diminta membuat keluarga atau bergabung dengan kode.
+4. Cek: `npx supabase migration list` — kolom Local dan Remote harus sama.
+
+> Tanpa CLI: copy-paste isi tiap file migrasi ke **SQL Editor** sesuai urutan
+> versi. Cara ini tidak tercatat, jadi `db:push` berikutnya perlu
+> `migration repair --status applied <versi>` untuk tiap file yang sudah
+> dijalankan manual.
+
+**Mengubah skema (untuk pengembangan selanjutnya):**
+1. `npm run db:migration -- <nama_singkat>` → membuat
+   `supabase/migrations/<timestamp>_<nama_singkat>.sql` kosong; tulis SQL-nya
+   di situ. Jangan ubah file migrasi yang sudah pernah di-push.
+2. `npm run db:reset` → database lokal dibuat ulang dari semua migrasi + data demo.
+3. Commit file migrasinya bersama kodenya; setelah merge, jalankan
+   `npm run db:push` ke database hosted **sebelum** (atau bersamaan dengan)
+   deploy kodenya.
 
 ### 3. Ambil API key
 
@@ -147,8 +165,7 @@ WhatsApp, akun Meta, atau setup tambahan apa pun selain langkah di bawah.
    # Google kadang mem-pensiunkan model lama — ganti nilai di atas kalau suatu
    # saat muncul error "model ... no longer available".
    ```
-3. Kalau belum, jalankan ulang `supabase/schema.sql` (lihat langkah 2 di atas)
-   — aman dijalankan ulang, tidak menghapus data yang sudah ada.
+3. Pastikan database sudah up to date: `npm run db:push` (lihat langkah 2 di atas).
 
 Tanpa `GEMINI_API_KEY` diisi, tab Chat dan tombol transkrip di Jurnal tetap
 muncul tapi akan gagal dengan pesan error yang jelas — fitur lain di Bloom
@@ -193,9 +210,8 @@ jalan tanpa langkah tambahan itu.
    VAPID_SUBJECT=https://domain-app-kamu.vercel.app   # URL app kamu, bukan email pribadi
    CRON_SECRET=...                       # dari langkah 2 -- token acak, lindungi URL cron
    ```
-4. Kalau belum, jalankan ulang `supabase/schema.sql` (lihat langkah 2 di
-   bagian atas) — bagian tambahannya (`push_subscriptions`, kolom
-   `profiles.name`) aman dijalankan ulang.
+4. Pastikan database sudah up to date: `npm run db:push` (lihat langkah 2 di
+   bagian atas).
 5. Deploy ke Vercel (lihat bagian **Deploy ke Vercel** di bawah) — jadwal
    crons di `vercel.json` otomatis aktif begitu project live.
 
@@ -238,7 +254,7 @@ email tidak dikirim lagi).
                           # Ganti ke alamat di domain kamu sendiri kapan saja
                           # kalau sudah verifikasi domain di Resend.
    ```
-3. Tidak perlu ubah `supabase/schema.sql` — fitur ini cuma membaca email
+3. Tidak perlu migrasi database — fitur ini cuma membaca email
    akun (`auth.users`, lewat service-role key yang sama seperti bagian 6),
    tidak menyimpan apa pun baru.
 
@@ -274,10 +290,10 @@ npm run dev:up        # supabase start → tulis .env.docker → docker compose 
 - App: `http://localhost:3000` — edit file apa pun, halaman reload sendiri.
 - Supabase Studio (lihat/ubah tabel): `http://127.0.0.1:54323`
 - Email lokal (Mailpit): `http://127.0.0.1:54324`
-- Database lokal dibuat dari `supabase/schema.sql` + data demo
+- Database lokal dibuat dari `supabase/migrations/` + data demo
   `supabase/seed.local.sql` (akun demo ada di komentar file itu).
-- `npm run db:reset` — hapus & buat ulang database lokal dari kedua file itu
-  (jalankan setelah mengubah `schema.sql`).
+- `npm run db:reset` — hapus & buat ulang database lokal dari migrasi + data demo
+  (jalankan setelah menambah/mengubah migrasi).
 - `npm run cron:local -- reminders morning` / `npm run cron:local -- career` —
   Vercel cron tidak jalan di lokal, jadi panggil manual.
 - `npm run dev:down` — matikan container app + Supabase lokal (data lokal
@@ -325,10 +341,13 @@ app/
   dashboard/chat/page.js  → chat gizi AI layar penuh (kirim foto makanan/label, hasil
                              analisis jadi kartu gizi + "Simpan ke menu hari ini", riwayat
                              sesi, salin pesan, saran pertanyaan sesuai mode)
-  dashboard/profile/page.js → profil: nama, keluarga (anggota + kode undangan), tanggal
-                               lahir & jenis kelamin (untuk AKG), mode gizi (Ibu), menu,
-                               preferensi Career radar, notifikasi, berat badan, konfigurasi
-                               nutrisi; usia kehamilan/HPL & calon nama bayi di mode Kehamilan
+  dashboard/profile/page.js → profil dalam tab sticky (lib/profileTabs.js, tab aktif di URL
+                               hash #akun/#dashboard/#kehamilan/#karier): Akun (nama, keluarga,
+                               notifikasi, menu) · Dashboard (tanggal lahir & jenis kelamin
+                               untuk AKG, mode gizi Ibu, konfigurasi nutrisi, berat badan) ·
+                               Kehamilan (mode Kehamilan saja: usia kehamilan/HPL, BB/TB
+                               sebelum hamil, calon nama bayi) · Karier (preferensi Career
+                               radar). Tab menu yang dimatikan tetap tampil tapi terkunci
   dashboard/kicks/page.js → penghitung tendangan (Ibu, mode Kehamilan): tombol kaki,
                                cincin 2 jam (30/60/90 menit), batalkan tap, riwayat, grafik
                                7 hari, catatan per sesi — dibuka dari kartu di Dashboard
@@ -393,7 +412,8 @@ lib/
   reminderLogic.js       → logika murni pengingat push (siapa yang belum catat apa, susun
                             isi pesan, bank kalimat fallback) -- tanpa I/O, gampang di-test
 supabase/
-  schema.sql              → skema tabel + storage bucket + Row Level Security
+  migrations/             → skema database berversi (Supabase CLI), lihat "Buat tabel database"
+  seed.local.sql          → data demo khusus lokal (jangan dijalankan di hosted)
 public/
   manifest.json           → PWA manifest (nama, ikon, display standalone)
   sw.js                   → service worker: terima push, buka app saat notifikasi diklik

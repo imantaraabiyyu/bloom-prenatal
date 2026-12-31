@@ -15,10 +15,7 @@ import {
 
 const EMPTY_FORM = { kind: "remote", title: "", org: "", location: "", url: "", deadline: "", deadline_note: "", fit: "" };
 
-// Career radar — each member's private list of jobs, scholarships and
-// programs. Filled every morning by app/api/cron/career/route.js from the
-// member's own preferences (Profil → Preferensi Career radar), plus items
-// added by hand here. Status, notes and a drafted cover letter per item.
+// Filled daily by app/api/cron/career from Profil preferences, plus manual items
 export default function CareerRadarPage() {
   const router = useRouter();
   const member = useMember();

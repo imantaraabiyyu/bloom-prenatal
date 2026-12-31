@@ -9,7 +9,7 @@ import ConfirmButton from "@/components/ConfirmButton";
 import { classifyChatError } from "@/lib/chatErrors";
 import {
   parseRichText, stripMarkdown, nutrientChips, plainAnalysisText, formatNumberID,
-  withDaySeparators, formatMsgTime, chatSuggestions,
+  withDaySeparators, formatMsgTime, chatSuggestions, isSendKey,
 } from "@/lib/chatFormat";
 import { ageInYears } from "@/lib/akg";
 import {
@@ -17,16 +17,11 @@ import {
   todayISO, vitaminItemToRow, buildExtraNutrientsMap,
 } from "@/lib/nutrition";
 import {
-  X, Check, Paperclip, Camera, Images, AlertTriangle, Plus, Image as ImageIcon, // aliased -- this file's resizeImageForChat uses the
-                       // real global `new Image()`, which a same-named
-                       // import would shadow and silently break,
+  X, Check, Paperclip, Camera, Images, AlertTriangle, Plus, Image as ImageIcon, // aliased: would shadow the global Image used by resizeImageForChat
   Copy, MoreVertical, PanelLeft, SquarePen, SendHorizontal, Sprout, ArrowDown, UtensilsCrossed, Pill, Info, Trash2,
 } from "lucide-react";
 
-// Downscales a photo client-side before it ever leaves the browser — phone
-// camera photos can be 5-10MB+, which is both slow to upload and pushes
-// against the API route's request-size guard. No library: a canvas resize is
-// plenty for what Gemini needs to read a plate of food.
+// Phone photos can be 5-10MB+; a canvas downscale is plenty for Gemini
 function resizeImageForChat(file, maxDim = 1280, quality = 0.82) {
   return new Promise((resolve, reject) => {
     const objectUrl = URL.createObjectURL(file);
@@ -51,11 +46,6 @@ function resizeImageForChat(file, maxDim = 1280, quality = 0.82) {
   });
 }
 
-// Shared between a freshly-received analysis and one hydrated back from
-// chat_messages.analysis after a reload — same text either way. Iterates
-// ALL_TRACKED_NUTRIENTS (floor + ceiling type combined) so sugar/sodium/etc.
-// show up next to calories/protein/etc. the same way, plus any ad-hoc
-// extra_nutrients (Omega-3, Zinc, ...) Gemini found on this item.
 function formatAnalysisText(result) {
   const detail = [
     ...ALL_TRACKED_NUTRIENTS.filter((n) => result[n] > 0).map((n) => `${ALL_TRACKED_META[n].label} ${result[n]}${ALL_TRACKED_META[n].unit}`),
@@ -64,11 +54,7 @@ function formatAnalysisText(result) {
   return `🍽️ *${result.meal}*\n${detail}\n\n💬 ${result.reply}`;
 }
 
-// Vitamin-category counterpart of formatAnalysisText above — one line per
-// detected item (name + nutrient/extra_nutrients detail), followed by the
-// shared `reply`. `extra_nutrients` here is still the raw {label,unit,value}
-// array lib/gemini.js's sanitizeChatTurnResult returns, not yet the
-// slug-keyed map vitaminItemToRow (lib/nutrition.js) builds for the DB row.
+// extra_nutrients here is still the raw {label,unit,value} array, not the DB map
 function formatVitaminAnalysisText(result) {
   const lines = (result.vitamins || []).map((v) => {
     const detail = [
@@ -80,20 +66,14 @@ function formatVitaminAnalysisText(result) {
   return `💊 *Vitamin terdeteksi:*\n${lines.join("\n")}\n\n💬 ${result.reply}`;
 }
 
-// Soft, non-alarming badge copy for a category="food" analysis's verdict
-// (lib/gemini.js's VERDICT_VALUES) — deliberately no red/alarm styling here;
-// red is reserved for the deterministic exceeded-limit warning banner on the
-// Dashboard (app/dashboard/page.js), which is exact math, not this
-// per-item qualitative judgment call. `kurangi_dulu` still renders amber, not
-// red, per the explicit "keep a bad verdict soft" requirement.
+// Deliberately soft: red is reserved for the Dashboard's exact exceeded-limit banner
 const VERDICT_BADGES = {
   aman: { label: "✅ Aman dikonsumsi", className: "verdict-pill verdict-safe" },
   waspada: { label: "🤔 Boleh, tapi dibatasi", className: "verdict-pill verdict-caution" },
   kurangi_dulu: { label: "🍃 Porsinya dikurangi dulu ya", className: "verdict-pill verdict-caution" },
 };
 
-// AI replies: lib/chatFormat.js's safe markdown subset rendered as React
-// elements (never injected HTML).
+// Safe markdown subset as React elements, never injected HTML
 function RichText({ text }) {
   const spans = (list) => list.map((sp, i) => {
     if (sp.bold) return <strong key={i}>{sp.text}</strong>;
@@ -123,9 +103,7 @@ function NutrientChips({ item }) {
   );
 }
 
-// One entry per past turn, used as Gemini's conversation context — never
-// includes past photos (those aren't stored, see chat_messages in
-// supabase/schema.sql), just a placeholder so the model knows one was sent.
+// Past photos aren't stored, so history only carries a placeholder
 function toHistoryEntry(m) {
   if (m.isError) return null;
   if (m.analysis?.category === "vitamin") return { role: m.role, text: formatVitaminAnalysisText(m.analysis) };
@@ -137,8 +115,7 @@ function toHistoryEntry(m) {
 
 let nextTypingId = 1;
 
-// Clipboard write with a fallback for non-secure contexts / older mobile
-// webviews where navigator.clipboard is unavailable.
+// Fallback for non-secure contexts / webviews without navigator.clipboard
 async function copyToClipboard(text) {
   try {
     await navigator.clipboard.writeText(text);
@@ -178,11 +155,10 @@ export default function ChatPage() {
   const [sending, setSending] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false); // tap-to-toggle on mobile; CSS :hover also reveals it on desktop
-  const [copiedId, setCopiedId] = useState(null); // message whose copy icon shows a check
+  const [copiedId, setCopiedId] = useState(null);
   const [toast, setToast] = useState(null); // "✓ Tersalin" pop-up (a key, so it re-animates)
-  const [menuOpen, setMenuOpen] = useState(false); // the chat bar's ⋯ menu
-  const [showJump, setShowJump] = useState(false); // "↓" button when scrolled up
-  const [coarsePointer, setCoarsePointer] = useState(false); // touch screen: Enter = newline
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [showJump, setShowJump] = useState(false);
   const threadRef = useRef(null);
   const nearBottomRef = useRef(true);
   const forceScrollRef = useRef(true);
@@ -192,8 +168,6 @@ export default function ChatPage() {
   const photoInputRef = useRef(null);
   const toastTimer = useRef(null);
 
-  // One raw chat_messages row -> the shape local state uses — shared by the
-  // initial session load and every subsequent session switch.
   function rowToMessage(r) {
     return {
       id: r.id, role: r.role, text: r.text, hadImage: r.had_image,
@@ -201,12 +175,7 @@ export default function ChatPage() {
     };
   }
 
-  // Replaces `messages` with one session's history. Gemini's own
-  // conversation context (the `history` built in handleSend below) is
-  // derived straight from `messages`, so swapping it here is also what
-  // scopes Gemini's memory of prior turns to the session you're actually
-  // looking at — switching sessions gives Gemini a clean slate, not a mix
-  // of every conversation you've ever had.
+  // Gemini's context comes from `messages`, so switching sessions gives it a clean slate
   async function loadMessagesForSession(sessionId) {
     const { data: rows } = await supabase
       .from("chat_messages")
@@ -225,10 +194,7 @@ export default function ChatPage() {
       const u = sessionData.session.user;
       setUser(u);
 
-      // Session list, newest-active-first (chat_sessions.updated_at — see
-      // touchSession below). A brand-new user (or one whose only sessions
-      // were all deleted) gets one fresh empty session created on the spot
-      // so there's always somewhere to chat into.
+      // Newest first; create an empty session if there are none
       let { data: sessionRows } = await supabase
         .from("chat_sessions")
         .select("*")
@@ -242,16 +208,13 @@ export default function ChatPage() {
       setSessions(sessionRows);
       const active = sessionRows[0] || null;
       setActiveSessionId(active?.id || null);
-      // Photos themselves are never stored (see disclaimer below), so a
-      // reloaded user message with had_image just shows a placeholder
-      // instead of the actual photo.
+      // Photos aren't stored, so reloaded image messages show a placeholder
       if (active) await loadMessagesForSession(active.id);
       setLoading(false);
     })();
   }, [supabase, router]);
 
-  // Follow new messages only when already near the bottom (or right after
-  // sending / opening a session) — reading older messages isn't yanked away.
+  // Auto-scroll only near the bottom, so reading older messages isn't yanked away
   useEffect(() => {
     const el = threadRef.current;
     if (!el) return;
@@ -277,7 +240,6 @@ export default function ChatPage() {
   }
 
   useEffect(() => {
-    setCoarsePointer(!!window.matchMedia?.("(pointer: coarse)").matches);
     return () => clearTimeout(toastTimer.current);
   }, []);
 
@@ -301,7 +263,6 @@ export default function ChatPage() {
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
-  // ⋯ menu closes on an outside tap/click.
   useEffect(() => {
     if (!menuOpen) return;
     function handleOutside(e) {
@@ -315,8 +276,7 @@ export default function ChatPage() {
     };
   }, [menuOpen]);
 
-  // Closes the attach menu on an outside tap/click — needed since on mobile
-  // it's opened by tapping (no hover state to rely on for dismissing it).
+  // Mobile opens it by tap, so it needs outside-click dismissal
   useEffect(() => {
     if (!attachMenuOpen) return;
     function handleOutside(e) {
@@ -342,8 +302,7 @@ export default function ChatPage() {
     setPendingImage({ file, url: URL.createObjectURL(file) });
   }
 
-  // Three ways to attach a photo: the 🖼️ button, dragging a file onto the
-  // panel, or pasting an image straight from the clipboard.
+  // Attach via button, drag-and-drop, or paste
   function handleDragOver(e) { e.preventDefault(); setDragActive(true); }
   function handleDragLeave() { setDragActive(false); }
   function handleDrop(e) {
@@ -361,7 +320,6 @@ export default function ChatPage() {
     setPendingImage(null);
   }
 
-  // Persists one message and adds it to local state, returning its DB row.
   async function saveMessage(fields, extraLocal = {}) {
     const { data, error } = await supabase
       .from("chat_messages")
@@ -379,11 +337,7 @@ export default function ChatPage() {
     return data;
   }
 
-  // Sets a still-untitled session's title from its first message (plain
-  // truncation — no extra Gemini call just to name a chat), and always
-  // bumps updated_at so the session you're actually talking in sorts first
-  // in the list. Called once per turn (right after the user message saves),
-  // not once per saveMessage call, to keep this to one extra write per turn.
+  // Title from the first message (no extra Gemini call); bump updated_at so it sorts first
   async function touchSession(sessionId, { text, hadImage }) {
     const current = sessions.find((s) => s.id === sessionId);
     const updates = { updated_at: new Date().toISOString() };
@@ -397,8 +351,7 @@ export default function ChatPage() {
       .sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at)));
   }
 
-  // Error notices are local-only (never inserted into chat_messages) so a
-  // transient failure doesn't pollute history or Gemini's context.
+  // Errors stay local so they never pollute history or Gemini's context
   function showErrorNotice({ status, code, serverMessage, networkFailure }) {
     const { kind, message, needsLogin } = classifyChatError({ status, code, serverMessage, networkFailure });
     setMessages((prev) => [...prev, {
@@ -406,7 +359,6 @@ export default function ChatPage() {
     }]);
   }
 
-  // Copy icon under a message → clipboard + a short "✓ Tersalin" pop-up.
   async function copyMessage(id, text) {
     if (!text) return;
     if (await copyToClipboard(text)) {
@@ -422,11 +374,7 @@ export default function ChatPage() {
     const text = (typeof overrideText === "string" ? overrideText : input).trim();
     if (!text && !pendingImage) return;
 
-    // Context for Gemini is everything BEFORE this turn — captured now,
-    // since the messages state updates from saveMessage() below won't be
-    // reflected in this closure's `messages` until the next render. Scoped
-    // to the active session only (see loadMessagesForSession above), so
-    // Gemini's memory of prior turns never bleeds across sessions.
+    // Capture history now: saveMessage() state won't reach this closure until next render
     const history = messages.map(toHistoryEntry).filter(Boolean).slice(-12);
 
     const imageUrl = pendingImage?.url;
@@ -438,9 +386,7 @@ export default function ChatPage() {
     setInput("");
     setPendingImage(null);
     setSending(true);
-    // Local-only placeholder that grows as delta events arrive — replaced by
-    // the real (persisted) message once the stream finishes, same swap the
-    // old "typing" placeholder did, just with real text growing meanwhile.
+    // Local placeholder grows with deltas, then is swapped for the saved message
     const streamId = `stream-${nextTypingId++}`;
     setMessages((prev) => [...prev, { id: streamId, role: "assistant", text: "", streaming: true }]);
     function appendDelta(delta) {
@@ -452,10 +398,7 @@ export default function ChatPage() {
       const res = await fetch("/api/nutrition-chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        // `today`: browser-local todayISO() -- lets the route fetch today's
-        // already-saved cumulative sugar/sodium/etc. totals (server-side,
-        // read-only) so Gemini's verdict can reason about the whole day, not
-        // just this one item (see app/api/nutrition-chat/route.js).
+        // Browser-local date so the route can weigh today's saved totals in the verdict
         body: JSON.stringify({ message: text || null, image, history, today: todayISO() }),
       });
 
@@ -503,17 +446,14 @@ export default function ChatPage() {
         (finalResult.category === "food" && finalResult.meal) ||
         (finalResult.category === "vitamin" && finalResult.vitamins?.length > 0)
       ) {
-        // Saved as analysis only — the "Simpan ke Dashboard" button(s) below
-        // are what actually insert into `meals`/`vitamins`, so nothing's
-        // logged until the user confirms it looks right.
+        // Nothing is logged until the user taps "Simpan ke Dashboard"
         await saveMessage({ role: "assistant", had_image: false, analysis: finalResult });
       } else {
         await saveMessage({ role: "assistant", had_image: false, text: finalResult.reply || "…" });
       }
     } catch (e) {
       setMessages((prev) => prev.filter((m) => m.id !== streamId));
-      // fetch() itself rejects (TypeError) when the request never reached the
-      // server, e.g. offline; anything else thrown here is a generic failure.
+      // fetch() rejects with a TypeError when the request never reached the server
       showErrorNotice({ networkFailure: e instanceof TypeError });
     } finally {
       setSending(false);
@@ -541,12 +481,7 @@ export default function ChatPage() {
     await supabase.from("chat_messages").update({ saved_meal_id: null }).eq("id", msgId);
   }
 
-  // Applies `updater` to message `msgId`'s analysis.vitamins[itemIndex] and
-  // returns the updated full `analysis` object so the caller can persist it
-  // in one shot — chat_messages has no per-vitamin-item column (unlike
-  // meals' single saved_meal_id), since one turn can now save more than one
-  // vitamin, so the whole jsonb `analysis` blob is what's written back to
-  // mark one item saved/undone. No schema change needed.
+  // Returns the whole analysis to persist; chat_messages has no per-vitamin column
   function updateVitaminItemLocal(msgId, itemIndex, updater) {
     let updatedAnalysis = null;
     setMessages((prev) => prev.map((m) => {
@@ -558,9 +493,7 @@ export default function ChatPage() {
     return updatedAnalysis;
   }
 
-  // Saving/error state is keyed by item index on the message itself (not a
-  // single shared flag) so multiple "Simpan" buttons within one vitamin
-  // reply can be clicked independently without interfering with each other.
+  // Per-item state so each "Simpan" button works independently
   async function saveVitaminItemToDashboard(msgId, itemIndex, item) {
     setMessages((prev) => prev.map((m) => (m.id === msgId ? {
       ...m,
@@ -593,8 +526,6 @@ export default function ChatPage() {
     if (updatedAnalysis) await supabase.from("chat_messages").update({ analysis: updatedAnalysis }).eq("id", msgId);
   }
 
-  // Starts a fresh, empty session and switches to it — this is the "New
-  // chat" action; the session you were just in stays in the list untouched.
   async function startNewSession() {
     const { data: created } = await supabase.from("chat_sessions").insert({ user_id: user.id }).select().maybeSingle();
     if (!created) return;
@@ -612,11 +543,7 @@ export default function ChatPage() {
     setSessionDrawerOpen(false);
   }
 
-  // Deletes one session — its messages cascade-delete with it (see the
-  // session_id FK's `on delete cascade` in supabase/schema.sql), no separate
-  // chat_messages cleanup needed. Keeps the page usable afterward: switches
-  // to whatever's now most recent, or spins up a fresh empty session if that
-  // was the user's last one, so there's never a moment with zero sessions.
+  // Messages cascade-delete; always leave at least one session
   async function deleteSession(sessionId) {
     await supabase.from("chat_sessions").delete().eq("id", sessionId);
     const remaining = sessions.filter((s) => s.id !== sessionId);
@@ -634,9 +561,7 @@ export default function ChatPage() {
     }
   }
 
-  // "Hapus semua riwayat" — wipes every session (and, via cascade, every
-  // message) for this user, distinct from "Hapus riwayat chat" below which
-  // only clears the one session currently open.
+  // Wipes every session (and via cascade, every message) for this user
   async function deleteAllHistory() {
     await supabase.from("chat_sessions").delete().eq("user_id", user.id);
     const { data: created } = await supabase.from("chat_sessions").insert({ user_id: user.id }).select().maybeSingle();
@@ -782,8 +707,7 @@ export default function ChatPage() {
       <h1 className="sr-only">Chat gizi</h1>
 
       <div className="chat-shell">
-        {/* <820px the sessions list is a slide-in drawer; the backdrop only
-            exists there (app/globals.css). */}
+        {/* <820px the session list is a slide-in drawer (app/globals.css) */}
         <div className={`chat-session-backdrop ${sessionDrawerOpen ? "open" : ""}`} onClick={() => setSessionDrawerOpen(false)} />
         <aside className={`panel chat-session-panel ${sessionDrawerOpen ? "open" : ""}`} aria-label="Daftar sesi chat">
           <div className="chat-session-header">
@@ -932,10 +856,11 @@ export default function ChatPage() {
                 rows={1}
                 placeholder={pendingImage ? "Tambahkan keterangan (opsional)…" : "Tulis pesan…"}
                 aria-label="Pesan"
+                enterKeyHint="send"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey && !coarsePointer && !e.nativeEvent.isComposing) { e.preventDefault(); handleSend(); }
+                  if (isSendKey({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing })) { e.preventDefault(); handleSend(); }
                 }}
                 onPaste={handlePaste}
               />

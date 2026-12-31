@@ -1,13 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabaseServerClient } from "@/lib/supabaseServer";
 
-// Authenticated CRUD for the caller's own push_subscriptions row(s) — same
-// cookie-session auth pattern as app/api/nutrition-chat/route.js and
-// app/api/journal/transcribe/route.js. No service-role client needed here:
-// a user writing/deleting their own subscription is exactly what RLS is
-// already scoped to allow (see supabase/schema.sql's "push_subscriptions:
-// owner *" policies).
-
 export async function POST(request) {
   const supabase = getSupabaseServerClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
@@ -29,9 +22,7 @@ export async function POST(request) {
     return NextResponse.json({ error: "Data langganan push tidak lengkap." }, { status: 400 });
   }
 
-  // Upsert on endpoint (unique) rather than checking existence first --
-  // simplest correct handling of "same device resubscribes" without an
-  // extra round-trip.
+  // Upsert on the unique endpoint handles a device resubscribing in one round-trip
   const { error } = await supabase
     .from("push_subscriptions")
     .upsert(
@@ -63,9 +54,7 @@ export async function DELETE(request) {
     return NextResponse.json({ error: "endpoint wajib diisi." }, { status: 400 });
   }
 
-  // `.eq("user_id", user.id)` is redundant with RLS (a user can't delete
-  // someone else's row regardless), kept explicit so the query's intent is
-  // readable without having to cross-reference the RLS policy.
+  // Redundant with RLS, kept explicit for readability
   const { error } = await supabase
     .from("push_subscriptions")
     .delete()

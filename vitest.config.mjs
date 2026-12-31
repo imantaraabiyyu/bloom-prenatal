@@ -1,9 +1,7 @@
 import { defineConfig } from "vitest/config";
 import { fileURLToPath } from "node:url";
 
-// Mirrors the "@/*" -> "./*" alias jsconfig.json already defines for the
-// Next.js app itself, so test files can `import ... from "@/lib/..."` the
-// same way app code does instead of relative-pathing back out of lib/.
+// Mirrors jsconfig.json's "@/*" alias so tests can import "@/lib/...".
 export default defineConfig({
   resolve: {
     alias: {

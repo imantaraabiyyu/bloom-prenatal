@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { getSupabaseClient } from "@/lib/supabaseClient";
@@ -7,7 +7,8 @@ import AppNav from "@/components/AppNav";
 import { useMember } from "@/lib/useMember";
 import ConfirmButton from "@/components/ConfirmButton";
 import HelpTip from "@/components/HelpTip";
-import { Home, X, Star, AlertTriangle, Scale, Target, Users, Copy, RefreshCw, UserRound, LayoutGrid, Briefcase, HeartPulse } from "lucide-react";
+import { Home, X, Star, AlertTriangle, Scale, Target, Users, Copy, RefreshCw, UserRound, LayoutGrid, Briefcase, HeartPulse, Baby, Lock } from "lucide-react";
+import { DEFAULT_PROFILE_TAB, profileTabsFor, resolveProfileTab, lockedTabHint } from "@/lib/profileTabs";
 import {
   todayISO, ALL_TRACKED_NUTRIENTS,
   resolveEffectiveGoals, collectKnownExtraNutrientSlugs, slugifyNutrientLabel,
@@ -43,13 +44,12 @@ const FILTERS = [
   { key: "unisex", label: "Unisex" },
 ];
 
-// Sentinel value for the "Tambah nutrisi kustom" picker's freehand-entry
-// option -- never a real slug (slugifyNutrientLabel never produces
-// underscores-wrapped-in-double-underscore output), so it can't collide.
+const TAB_ICONS = { akun: UserRound, dashboard: Home, kehamilan: Baby, karier: Briefcase };
+
+// Freehand-entry sentinel for the custom picker; slugify never produces it
 const CUSTOM_FREE_TEXT = "__custom__";
 
-// The goal-defaults context for this member today: prenatal = trimester
-// from HPHT (original behavior), breastfeeding/regular = AKG 2019 context.
+// prenatal = trimester from HPHT; breastfeeding/regular = AKG 2019 context
 function contextFor(profile, role) {
   const mode = effectiveMode(role, profile?.nutrition_mode);
   const today = todayISO();
@@ -87,10 +87,7 @@ export default function ProfilePage() {
   const [careerSaving, setCareerSaving] = useState(false);
   const [careerMsg, setCareerMsg] = useState("");
 
-  // HPHT (Hari Pertama Haid Terakhir) — usia kehamilan/HPL/progress semua dihitung darinya.
-  // Bisa diisi langsung, atau lewat HPL (perkiraan lahir dari dokter/USG) yang
-  // dibalik jadi HPHT — hphtInputMode cuma menentukan field mana yang diisi
-  // user, hphtDraft selalu berisi nilai untuk mode itu.
+  // HPHT drives usia kehamilan/HPL; entered directly or derived from HPL
   const [hpht, setHpht] = useState(null);
   const [hphtEditing, setHphtEditing] = useState(false);
   const [hphtInputMode, setHphtInputMode] = useState("hpht"); // "hpht" | "hpl"
@@ -98,16 +95,13 @@ export default function ProfilePage() {
   const [hphtSaving, setHphtSaving] = useState(false);
   const [hphtError, setHphtError] = useState("");
 
-  // nama ibu — dipakai untuk sapaan personal di notifikasi Web Push (lihat
-  // app/api/cron/reminders/route.js), bukan cuma kosmetik.
+  // nama ibu — used to greet her in Web Push notifications
   const [name, setName] = useState("");
   const [nameDraft, setNameDraft] = useState("");
   const [nameSaving, setNameSaving] = useState(false);
   const [nameError, setNameError] = useState("");
 
-  // berat badan sebelum hamil + tinggi badan — dipakai lib/weight.js untuk
-  // BMI + target kenaikan berat badan (IOM), ditampilkan di panel "Berat
-  // badan" di bawah. Keduanya opsional.
+  // optional; lib/weight.js uses them for BMI + IOM weight-gain targets
   const [prePregWeightKg, setPrePregWeightKg] = useState(null);
   const [heightCm, setHeightCm] = useState(null);
   const [bioDraftWeight, setBioDraftWeight] = useState("");
@@ -115,9 +109,6 @@ export default function ProfilePage() {
   const [bioSaving, setBioSaving] = useState(false);
   const [bioError, setBioError] = useState("");
 
-  // catatan berat badan (weight_logs) — satu nilai per tanggal (upsert),
-  // dipindahkan ke sini dari Dashboard supaya jadi satu bagian utuh bareng
-  // panel berat/tinggi sebelum hamil di atas.
   const [weightLogs, setWeightLogs] = useState([]); // sorted ascending by date
   const [weightFormOpen, setWeightFormOpen] = useState(false);
   const [weightDraft, setWeightDraft] = useState("");
@@ -126,7 +117,6 @@ export default function ProfilePage() {
   const [weightSaving, setWeightSaving] = useState(false);
   const [weightError, setWeightError] = useState("");
 
-  // notifikasi push (Web Push) — lihat lib/push.js
   const [pushSupported, setPushSupported] = useState(true); // asumsi optimis sampai dicek di client
   const [pushPermission, setPushPermission] = useState("default");
   const [pushSubscribed, setPushSubscribed] = useState(false);
@@ -142,14 +132,9 @@ export default function ProfilePage() {
   const [formSaving, setFormSaving] = useState(false);
   const [formError, setFormError] = useState("");
 
-  // konfigurasi nutrisi (nutrient_goals) — target/batas per nutrisi, fixed
-  // (ALL_TRACKED_NUTRIENTS, di-seed otomatis lihat bootstrap effect) atau
-  // custom (dari extra_nutrients yang pernah dicatat, atau nama manual).
+  // konfigurasi nutrisi (nutrient_goals): fixed + custom targets/limits
   const [goalRows, setGoalRows] = useState([]);
   const [knownExtraSlugs, setKnownExtraSlugs] = useState([]); // [{slug,label,unit}], seluruh riwayat
-  // Draft per nutrient_key -- lazily seeded from effectiveGoals the first
-  // time a row is touched (see goalDraftFor), same "own local edit buffer,
-  // synced from confirmed state until dirty" pattern as nameDraft/bioDraft.
   const [goalDrafts, setGoalDrafts] = useState({});
   const [goalSaving, setGoalSaving] = useState({});
   const [goalErrors, setGoalErrors] = useState({});
@@ -162,6 +147,10 @@ export default function ProfilePage() {
   const [customTargetValue, setCustomTargetValue] = useState("");
   const [customSaving, setCustomSaving] = useState(false);
   const [customError, setCustomError] = useState("");
+
+  const [activeTab, setActiveTab] = useState(DEFAULT_PROFILE_TAB);
+  const [lockedNotice, setLockedNotice] = useState(null); // locked tab the member tried to open
+  const tabsAnchorRef = useRef(null);
 
   useEffect(() => {
     if (!supabase) { router.replace("/login"); return; }
@@ -212,18 +201,7 @@ export default function ProfilePage() {
         .order("date", { ascending: true });
       setWeightLogs(weightRows || []);
 
-      // nutrient_goals — seed every fixed nutrient with today's global
-      // default (direction + value, per this profile's own trimester) the
-      // first time this section is opened, so there's always a real, edited
-      // row to show/edit rather than an ephemeral computed fallback. Uses
-      // `profile.hpht` directly (not the `hpht` state, not yet updated this
-      // tick) so seeding reflects the profile actually just loaded above.
-      //
-      // Seeds with the member's own mode defaults (prenatal TARGETS, or AKG
-      // 2019 for breastfeeding/regular). Upsert + ignoreDuplicates so two
-      // overlapping loads (React dev double-effects, two tabs) can't 409 on
-      // unique(user_id, nutrient_key); the follow-up select returns the rows
-      // that actually exist either way.
+      // Seed fixed goals from mode defaults; ignoreDuplicates avoids a 409 on overlapping loads
       let { data: goalRowsData } = await supabase.from("nutrient_goals").select("*").eq("user_id", u.id);
       const hasAnyFixedGoal = (goalRowsData || []).some((g) => ALL_TRACKED_NUTRIENTS.includes(g.nutrient_key));
       if (!hasAnyFixedGoal) {
@@ -234,11 +212,7 @@ export default function ProfilePage() {
       }
       setGoalRows(goalRowsData || []);
 
-      // Every custom extra_nutrients slug this user has ever logged (not
-      // just today's, unlike the Dashboard's own per-day extraTotals) —
-      // offered as add-candidates in "Tambah nutrisi kustom" below. Light
-      // projection (just the one jsonb column) since this can scan a
-      // user's whole history.
+      // Every custom extra_nutrients slug ever logged, offered as add-candidates below
       const [{ data: mealExtraRows }, { data: vitExtraRows }] = await Promise.all([
         supabase.from("meals").select("extra_nutrients").eq("user_id", u.id),
         supabase.from("vitamins").select("extra_nutrients").eq("user_id", u.id),
@@ -254,8 +228,7 @@ export default function ProfilePage() {
     router.replace("/login");
   }
 
-  // refresh push permission/subscription state on mount -- runs once, client-
-  // only (Notification/PushManager don't exist during SSR).
+  // Client-only: Notification/PushManager don't exist during SSR
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -305,8 +278,7 @@ export default function ProfilePage() {
     router.replace("/onboarding");
   }
 
-  // Re-seeds fixed nutrient goals after the context changes and refreshes
-  // the list. See lib/nutrition.js's goalRowsToReseed.
+  // Re-seeds fixed goals after a context change (see goalRowsToReseed)
   async function reseedGoals(oldProfile, newProfile, opts) {
     const rows = goalRowsToReseed(user.id, goalRows, contextFor(oldProfile, role), contextFor(newProfile, role), opts);
     if (rows.length > 0) {
@@ -329,8 +301,7 @@ export default function ProfilePage() {
     if (error) { setAboutSaving(false); setAboutMsg(error.message); return; }
     const next = { ...profileRow, ...patch };
     try {
-      // Only targets still at the old AKG default follow the new age/sex —
-      // numbers the member set themselves are kept.
+      // Only targets still at the old AKG default follow; member-set numbers are kept
       const changed = isPrenatal ? 0 : await reseedGoals(profileRow, next, { onlyUnedited: true });
       setAboutMsg(changed > 0 ? `Tersimpan — ${changed} target gizi disesuaikan dengan AKG usiamu.` : "Tersimpan.");
     } catch (e) { setAboutMsg(e.message); }
@@ -392,8 +363,6 @@ export default function ProfilePage() {
   }
 
   // ---------------- berat & tinggi badan sebelum hamil ----------------
-  // Both optional -- an empty draft saves null (not 0), same "don't force a
-  // fake number" spirit as name's `trimmed || null` above.
   async function saveBio() {
     setBioError("");
     const w = parseFloat(bioDraftWeight);
@@ -427,10 +396,7 @@ export default function ProfilePage() {
     setWeightError("");
   }
 
-  // Upsert on (user_id, date) -- logging again for a date already saved
-  // overwrites its value instead of creating a duplicate row (see
-  // supabase/schema.sql's unique(user_id, date) on weight_logs) -- same
-  // logic the Dashboard version of this feature had.
+  // Upsert on (user_id, date): re-logging a date overwrites it
   async function handleSaveWeight() {
     setWeightError("");
     const kg = parseFloat(weightDraft);
@@ -463,8 +429,7 @@ export default function ProfilePage() {
       setPushPermission("granted");
     } catch (e) {
       setPushError(e.message);
-      // permission could've ended up "denied" even though subscribe threw --
-      // re-read so the panel reflects the browser's actual state either way.
+      // permission may be "denied" even though subscribe threw, so re-read it
       if (typeof Notification !== "undefined") setPushPermission(Notification.permission);
     } finally {
       setPushBusy(false);
@@ -488,13 +453,9 @@ export default function ProfilePage() {
   const gestationalAge = useMemo(() => computeGestationalAge(hpht, todayISO()), [hpht]);
   const hpl = useMemo(() => computeHPL(hpht), [hpht]);
   const gaProgressPct = gestationalProgressPct(gestationalAge);
-  // Same derivation the Dashboard uses (for "today" specifically here) — see
-  // trimesterForDate in lib/pregnancy.js. Nothing to store: this is always
-  // freshly computed from hpht, never a saved preference.
   const trimester = trimesterForDate(hpht, todayISO());
 
-  // PRE-PREGNANCY BMI (see the important caveat on bmiCategory in
-  // lib/weight.js) — never computed from a logged current weight.
+  // PRE-pregnancy BMI only, never from a logged weight (see bmiCategory caveat)
   const bmi = useMemo(() => computeBMI(prePregWeightKg, heightCm), [prePregWeightKg, heightCm]);
   const bmiCat = bmiCategory(bmi);
 
@@ -505,15 +466,8 @@ export default function ProfilePage() {
   const effectiveGoals = useMemo(() => resolveEffectiveGoals(goalRows, goalCtx), [goalRows, goalCtx]);
   const customGoalRows = useMemo(() => goalRows.filter((g) => !ALL_TRACKED_NUTRIENTS.includes(g.nutrient_key)), [goalRows]);
   const configuredCustomKeys = useMemo(() => new Set(customGoalRows.map((g) => g.nutrient_key)), [customGoalRows]);
-  // Known extras not yet configured -- these are the add-candidates offered
-  // in "Tambah nutrisi kustom"; a slug already configured is edited in the
-  // "Nutrisi kustom" list above instead, not re-offered here.
   const unconfiguredKnownExtras = knownExtraSlugs.filter((e) => !configuredCustomKeys.has(e.slug));
 
-  // Lazily seeded from the row's current effective value the first time
-  // it's touched -- same "own local edit buffer until dirty" pattern as
-  // nameDraft/bioDraftWeight above, just keyed by nutrient_key since this is
-  // a multi-row section instead of one field.
   function goalDraftFor(key) {
     const current = effectiveGoals[key];
     return goalDrafts[key] || { goalType: current.goalType, targetValue: String(current.targetValue) };
@@ -527,9 +481,7 @@ export default function ProfilePage() {
     return draft.goalType !== current.goalType || draft.targetValue !== String(current.targetValue);
   }
 
-  // Shared by both fixed and custom rows -- label/unit/is_custom always
-  // come from the row's own current effectiveGoals entry (not editable
-  // inline), only direction + target value are ever drafted/saved here.
+  // Only direction + target are editable; label/unit come from effectiveGoals
   async function saveGoal(key) {
     const draft = goalDraftFor(key);
     const current = effectiveGoals[key];
@@ -584,10 +536,6 @@ export default function ProfilePage() {
   }
 
   // ---------------- berat badan (weight_logs) ----------------
-  // weightLogs is always kept sorted ascending by date (fetched that way,
-  // and re-sorted after every save) -- so the last entry is the latest one,
-  // no separate "currentDate" concept needed now this lives outside the
-  // Dashboard's day-nav.
   const latestWeightRow = weightLogs.length > 0 ? weightLogs[weightLogs.length - 1] : null;
   const firstWeightRow = weightLogs.length > 0 ? weightLogs[0] : null;
   const totalGainRange = bmiCat ? TOTAL_GAIN_RANGE_KG[bmiCat] : null;
@@ -604,8 +552,7 @@ export default function ProfilePage() {
     setHphtEditing(true);
   }
 
-  // Toggling mode converts whatever's already typed to the other
-  // representation, instead of just clearing the field.
+  // Switching mode converts the typed value instead of clearing it
   function switchHphtMode(mode) {
     if (mode === hphtInputMode) return;
     if (hphtDraft) {
@@ -660,6 +607,35 @@ export default function ProfilePage() {
     await supabase.from("baby_names").delete().eq("id", id);
   }
 
+  // ---------------- tabs ----------------
+  const tabs = profileTabsFor({ mode, menuKeys: member.menu?.map((m) => m.key) });
+  const tabsSig = tabs.map((t) => `${t.key}${t.locked ? "!" : ""}`).join(",");
+
+  // Hash drives the tab on load/back-forward; re-resolved when mode or saved menu changes
+  useEffect(() => {
+    const sync = () => {
+      const key = window.location.hash.replace(/^#/, "").toLowerCase();
+      const locked = tabs.find((t) => t.key === key && t.locked);
+      setLockedNotice(locked || null);
+      setActiveTab(resolveProfileTab(key, tabs));
+    };
+    sync();
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tabsSig]);
+
+  function selectTab(tab) {
+    if (tab.locked) { setLockedNotice(tab); return; }
+    setLockedNotice(null);
+    setActiveTab(tab.key);
+    window.history.replaceState(null, "", `#${tab.key}`);
+    // Keep the new tab's top in view when switching from deep in a long tab
+    const anchor = tabsAnchorRef.current;
+    if (anchor && window.scrollY > anchor.offsetTop) window.scrollTo({ top: anchor.offsetTop });
+  }
+  const kehamilanTab = tabs.find((t) => t.key === "kehamilan");
+
   if (loading) return <div className="center-loading">Memuat data…</div>;
 
   const filtered = names.filter((n) => {
@@ -669,11 +645,6 @@ export default function ProfilePage() {
   });
 
   // ---------------- weight trend geometry ----------------
-  // Ported from the Dashboard version of this feature — same math, now
-  // driven directly by the fetched `weightLogs` array instead of a
-  // day-nav-derived subset. Handles 0/1/2+ entries correctly: at 0 the panel
-  // below shows an empty-state instead of this SVG at all; at 1,
-  // wxPos/wyPos already center the lone point (no division by zero).
   const canShowGainBand = !!(isPrenatal && bmiCat && hpht && prePregWeightKg != null);
   const weightTrendData = weightLogs.map((row) => {
     let expectedMinKg = null, expectedMaxKg = null;
@@ -708,9 +679,6 @@ export default function ProfilePage() {
   const expectedMaxPoints = weightTrendData.map((d, i) => (d.expectedMaxKg != null ? `${wxPos(i)},${wyPos(d.expectedMaxKg)}` : null)).filter(Boolean).join(" ");
 
   // ---------------- monthly gain bar chart geometry ----------------
-  // A 4th hand-rolled SVG block, same house style as the trend charts above
-  // — bars diverge from a zero-line since a month's gain can be negative
-  // (weight loss), unlike the always-nonnegative trend line above.
   const mtw = Math.max(420, monthlyGain.length * 80), mth = 220;
   const mpadL = 44, mpadR = 16, mpadT = 16, mpadB = 28;
   const mplotW = mtw - mpadL - mpadR, mplotH = mth - mpadT - mpadB;
@@ -740,7 +708,37 @@ export default function ProfilePage() {
         </p>
       </div>
 
-      <div className="bloom-grid">
+      <div ref={tabsAnchorRef} />
+      <div className="profile-tabs" role="tablist" aria-label="Bagian profil">
+        {tabs.map((t) => {
+          const Icon = TAB_ICONS[t.key];
+          const active = t.key === activeTab;
+          return (
+            <button
+              key={t.key} type="button" role="tab" id={`profile-tab-${t.key}`}
+              aria-selected={active} aria-controls={`profile-panel-${t.key}`} aria-disabled={t.locked || undefined}
+              className={`profile-tab${active ? " active" : ""}${t.locked ? " locked" : ""}`}
+              onClick={() => selectTab(t)}
+            >
+              <span className="profile-tab-icon">
+                <Icon size={19} />
+                {t.locked && <Lock size={10} className="profile-tab-lock" />}
+              </span>
+              <span className="profile-tab-label">{t.label}</span>
+            </button>
+          );
+        })}
+      </div>
+      {lockedNotice && (
+        <div className="profile-tab-hint" role="status">
+          <Lock size={13} />
+          <span>{lockedTabHint(lockedNotice)}</span>
+          <button type="button" className="btn-ghost" onClick={() => selectTab(tabs[0])}>Buka Akun</button>
+        </div>
+      )}
+
+      {activeTab === "akun" && (
+      <div className="bloom-grid" role="tabpanel" id="profile-panel-akun" aria-labelledby="profile-tab-akun">
         {/* Nama — dipakai untuk sapaan personal di notifikasi Web Push */}
         <div className="panel full">
           <h2>
@@ -815,6 +813,72 @@ export default function ProfilePage() {
           </div>
         </div>
 
+        {/* Notifikasi — Web Push (lihat lib/push.js + app/api/cron/reminders) */}
+        <div className="panel full">
+          <h2>
+            Notifikasi
+            <HelpTip label="Soal notifikasi push">
+              Kalau diaktifkan, Bloom mengirim 4 pengingat tiap hari: pagi (sapaan + semangat/fakta
+              kehamilan), siang (ajakan makan siang + fakta gizi), malam pukul 19:00 (kalau menu
+              atau vitamin hari ini belum dicatat), dan menjelang tidur (pengingat istirahat +
+              afirmasi). Di iPhone, tambahkan Bloom ke Layar Utama dulu (Safari → Share → Add to
+              Home Screen) — notifikasi cuma bisa muncul lewat itu di iOS 16.4 ke atas.
+            </HelpTip>
+          </h2>
+          {!pushSupported ? (
+            <p className="format-hint" style={{ marginTop: 0 }}>
+              <AlertTriangle size={13} /> Push notification belum didukung di browser ini.
+            </p>
+          ) : (
+            <>
+              {pushPermission === "denied" && (
+                <div className="error-box">
+                  <AlertTriangle size={13} /> Izin notifikasi ditolak di browser ini. Aktifkan lagi lewat pengaturan situs
+                  (biasanya ikon gembok di address bar), lalu muat ulang halaman ini.
+                </div>
+              )}
+              {pushSubscribed ? (
+                <button className="manual-form-cancel" onClick={handleDisablePush} disabled={pushBusy}>
+                  {pushBusy ? "Memproses…" : "Matikan pengingat"}
+                </button>
+              ) : (
+                <button
+                  className="manual-form-save" onClick={handleEnablePush}
+                  disabled={pushBusy || pushPermission === "denied"}
+                >
+                  {pushBusy ? "Memproses…" : "Aktifkan pengingat"}
+                </button>
+              )}
+              {pushError && <div className="error-box"><AlertTriangle size={13} /> {pushError}</div>}
+            </>
+          )}
+        </div>
+
+        {/* Menu — item navigasi yang tampil untuk anggota ini */}
+        <div className="panel full">
+          <h2>
+            <LayoutGrid size={18} /> Menu
+            <HelpTip>Pilih fitur yang mau kamu pakai. Profil selalu tampil karena pengaturan ada di sini.</HelpTip>
+          </h2>
+          <div className="menu-toggle-list">
+            {MENU_ITEMS.map((m) => (
+              <label key={m.key} className={`menu-toggle ${ALWAYS_ON.has(m.key) ? "locked" : ""}`}>
+                <input type="checkbox" checked={ALWAYS_ON.has(m.key) || !!menuDraft[m.key]} disabled={ALWAYS_ON.has(m.key)}
+                  onChange={(e) => setMenuDraft((d) => ({ ...d, [m.key]: e.target.checked }))} />
+                <span>{m.key === "career" ? "Career radar" : m.label}</span>
+              </label>
+            ))}
+          </div>
+          <div className="manual-form-actions">
+            <button className="manual-form-save" onClick={saveMenu} disabled={menuSaving}>{menuSaving ? "Menyimpan…" : "Simpan menu"}</button>
+          </div>
+          {menuMsg && <p className="format-hint">{menuMsg}</p>}
+        </div>
+      </div>
+      )}
+
+      {activeTab === "dashboard" && (
+      <div className="bloom-grid" role="tabpanel" id="profile-panel-dashboard" aria-labelledby="profile-tab-dashboard">
         {/* Tentang aku — tanggal lahir & jenis kelamin untuk target AKG 2019 */}
         <div className="panel full">
           <h2>
@@ -888,426 +952,7 @@ export default function ProfilePage() {
           </div>
         )}
 
-        {/* Menu — item navigasi yang tampil untuk anggota ini */}
-        <div className="panel full">
-          <h2>
-            <LayoutGrid size={18} /> Menu
-            <HelpTip>Pilih fitur yang mau kamu pakai. Profil selalu tampil karena pengaturan ada di sini.</HelpTip>
-          </h2>
-          <div className="menu-toggle-list">
-            {MENU_ITEMS.map((m) => (
-              <label key={m.key} className={`menu-toggle ${ALWAYS_ON.has(m.key) ? "locked" : ""}`}>
-                <input type="checkbox" checked={ALWAYS_ON.has(m.key) || !!menuDraft[m.key]} disabled={ALWAYS_ON.has(m.key)}
-                  onChange={(e) => setMenuDraft((d) => ({ ...d, [m.key]: e.target.checked }))} />
-                <span>{m.key === "career" ? "Career radar" : m.label}</span>
-              </label>
-            ))}
-          </div>
-          <div className="manual-form-actions">
-            <button className="manual-form-save" onClick={saveMenu} disabled={menuSaving}>{menuSaving ? "Menyimpan…" : "Simpan menu"}</button>
-          </div>
-          {menuMsg && <p className="format-hint">{menuMsg}</p>}
-        </div>
-
-        {/* Preferensi Career radar — dipakai pencarian harian + draf surat lamaran */}
-        <div className="panel full">
-          <h2>
-            <Briefcase size={18} /> Preferensi Career radar
-            <HelpTip label="Soal pencarian harian">
-              Tiap pagi (06:30 WIB) Bloom mencari lowongan, beasiswa, dan program baru sesuai fokus
-              di sini, lalu menambahkannya ke Career radar-mu. Ringkasan CV dipakai untuk membuat
-              draf surat lamaran. Bloom tidak pernah melamar atas namamu.
-            </HelpTip>
-          </h2>
-          <label className="extra-nutrient-label">Fokus pencarian</label>
-          <textarea className="profile-textarea" rows={3} maxLength={500} value={careerDraft.focus}
-            placeholder={role === "kid" ? "mis. beasiswa SMP/SMA, olimpiade sains, lomba coding pelajar" : "mis. remote Machine Learning Engineer, beasiswa S2 data science"}
-            onChange={(e) => setCareerDraft((d) => ({ ...d, focus: e.target.value }))} />
-          <label className="extra-nutrient-label">Jenis</label>
-          <div className="choice-row">
-            {CAREER_KINDS.map((k) => {
-              const on = careerDraft.kinds.includes(k);
-              return (
-                <button key={k} type="button" className={`choice-btn ${on ? "active" : ""}`}
-                  onClick={() => setCareerDraft((d) => ({ ...d, kinds: on ? d.kinds.filter((x) => x !== k) : [...d.kinds, k] }))}>
-                  {CAREER_KIND_LABEL[k]}
-                </button>
-              );
-            })}
-          </div>
-          <label className="extra-nutrient-label">Lokasi</label>
-          <input className="profile-input" type="text" maxLength={200} value={careerDraft.locations}
-            placeholder="mis. Indonesia, remote APAC/EU"
-            onChange={(e) => setCareerDraft((d) => ({ ...d, locations: e.target.value }))} />
-          <label className="extra-nutrient-label">Ringkasan CV (untuk draf surat lamaran)</label>
-          <textarea className="profile-textarea" rows={4} maxLength={2000} value={careerDraft.cv_summary}
-            placeholder="Pengalaman, pendidikan, pencapaian utama…"
-            onChange={(e) => setCareerDraft((d) => ({ ...d, cv_summary: e.target.value }))} />
-          <div className="manual-form-actions">
-            <button className="manual-form-save" onClick={saveCareer} disabled={careerSaving}>{careerSaving ? "Menyimpan…" : "Simpan preferensi"}</button>
-          </div>
-          {careerMsg && <p className="format-hint">{careerMsg}</p>}
-        </div>
-
-        {/* Notifikasi — Web Push (lihat lib/push.js + app/api/cron/reminders) */}
-        <div className="panel full">
-          <h2>
-            Notifikasi
-            <HelpTip label="Soal notifikasi push">
-              Kalau diaktifkan, Bloom mengirim 4 pengingat tiap hari: pagi (sapaan + semangat/fakta
-              kehamilan), siang (ajakan makan siang + fakta gizi), malam pukul 19:00 (kalau menu
-              atau vitamin hari ini belum dicatat), dan menjelang tidur (pengingat istirahat +
-              afirmasi). Di iPhone, tambahkan Bloom ke Layar Utama dulu (Safari → Share → Add to
-              Home Screen) — notifikasi cuma bisa muncul lewat itu di iOS 16.4 ke atas.
-            </HelpTip>
-          </h2>
-          {!pushSupported ? (
-            <p className="format-hint" style={{ marginTop: 0 }}>
-              <AlertTriangle size={13} /> Push notification belum didukung di browser ini.
-            </p>
-          ) : (
-            <>
-              {pushPermission === "denied" && (
-                <div className="error-box">
-                  <AlertTriangle size={13} /> Izin notifikasi ditolak di browser ini. Aktifkan lagi lewat pengaturan situs
-                  (biasanya ikon gembok di address bar), lalu muat ulang halaman ini.
-                </div>
-              )}
-              {pushSubscribed ? (
-                <button className="manual-form-cancel" onClick={handleDisablePush} disabled={pushBusy}>
-                  {pushBusy ? "Memproses…" : "Matikan pengingat"}
-                </button>
-              ) : (
-                <button
-                  className="manual-form-save" onClick={handleEnablePush}
-                  disabled={pushBusy || pushPermission === "denied"}
-                >
-                  {pushBusy ? "Memproses…" : "Aktifkan pengingat"}
-                </button>
-              )}
-              {pushError && <div className="error-box"><AlertTriangle size={13} /> {pushError}</div>}
-            </>
-          )}
-        </div>
-
-        {isPrenatal && (<>
-        {/* Usia kehamilan (dari HPHT) + progress tracker */}
-        <div className="panel full">
-          <h2>
-            Usia kehamilan
-            <HelpTip label="Apa itu HPHT">
-              <strong>HPHT</strong> = Hari Pertama Haid Terakhir, yaitu tanggal mulai menstruasi
-              terakhirmu sebelum hamil. Ini patokan standar dokter/bidan untuk menghitung usia
-              kehamilan dan HPL (Hari Perkiraan Lahir) — Bloom memakai tanggal yang sama (aturan
-              Naegele: HPL = HPHT + 280 hari).
-            </HelpTip>
-          </h2>
-          {!hpht && !hphtEditing && (
-            <button className="manual-form-save" onClick={openHphtForm}>+ Isi tanggal</button>
-          )}
-          {hphtEditing && (
-            <div className="hpht-form">
-              <div className="name-filter-row">
-                <button
-                  type="button" className={`name-filter-btn ${hphtInputMode === "hpht" ? "active" : ""}`}
-                  onClick={() => switchHphtMode("hpht")}
-                >
-                  Saya tahu HPHT
-                </button>
-                <button
-                  type="button" className={`name-filter-btn ${hphtInputMode === "hpl" ? "active" : ""}`}
-                  onClick={() => switchHphtMode("hpl")}
-                >
-                  Saya tahu HPL (dari dokter)
-                </button>
-              </div>
-              <label className="extra-nutrient-label">
-                {hphtInputMode === "hpl"
-                  ? "HPL — tanggal perkiraan lahir yang diberikan dokter/USG"
-                  : "HPHT — tanggal hari pertama haid terakhirmu"}
-              </label>
-              <input type="date" value={hphtDraft} onChange={(e) => setHphtDraft(e.target.value)} />
-              {hphtInputMode === "hpl" && hphtDraft && (
-                <p className="format-hint">→ HPHT dihitung otomatis: {formatDateID(computeHPHTFromHPL(hphtDraft))}</p>
-              )}
-              {hphtError && <div className="error-box"><AlertTriangle size={13} /> {hphtError}</div>}
-              <div className="manual-form-actions">
-                <button className="manual-form-save" onClick={saveHpht} disabled={hphtSaving}>
-                  {hphtSaving ? "Menyimpan…" : "Simpan"}
-                </button>
-                <button className="manual-form-cancel" onClick={() => setHphtEditing(false)}>Batal</button>
-              </div>
-            </div>
-          )}
-          {hpht && !hphtEditing && (
-            <div className="pregnancy-info">
-              <div className="pregnancy-stats">
-                <div className="pregnancy-stat">
-                  <span className="pregnancy-stat-value">{formatGestationalAge(gestationalAge)}</span>
-                  <span className="pregnancy-stat-label">Usia kehamilan</span>
-                </div>
-                <div className="pregnancy-stat">
-                  <span className="pregnancy-stat-value">{formatDateID(hpl)}</span>
-                  <span className="pregnancy-stat-label">HPL (perkiraan lahir)</span>
-                </div>
-                <div className="pregnancy-stat">
-                  <span className="pregnancy-stat-value">Trimester {trimester.slice(1)}</span>
-                  <span className="pregnancy-stat-label">Dihitung otomatis</span>
-                </div>
-              </div>
-              <div className="water-bar-track">
-                <div className="water-bar-fill" style={{ width: `${gaProgressPct}%`, background: "var(--lilac)" }} />
-              </div>
-              <div className="pregnancy-progress-label">
-                <span>Minggu {gestationalAge?.weeks ?? 0} dari {FULL_TERM_WEEKS}</span>
-              </div>
-              <button className="extra-nutrient-add" style={{ marginTop: 12 }} onClick={openHphtForm}>Ubah HPHT/HPL</button>
-            </div>
-          )}
-        </div>
-
-        {/* Berat & tinggi badan sebelum hamil — dipakai lib/weight.js untuk
-            BMI + target kenaikan berat badan (panel "Berat badan" di bawah).
-            Keduanya opsional. */}
-        <div className="panel full">
-          <h2>
-            Berat & tinggi badan sebelum hamil
-            <HelpTip label="Kenapa ini dibutuhkan">
-              Dipakai untuk menghitung BMI dan target kenaikan berat badan selama kehamilan
-              (panduan IOM 2009) — ditampilkan di panel &quot;Berat badan&quot; di bawah. Boleh
-              dikosongkan; panel target kenaikan cuma tidak muncul kalau salah satu belum diisi.
-              Panduan umum, bukan pengganti anjuran dokter/bidan (dan cuma berlaku untuk kehamilan
-              satu janin, bukan kembar).
-            </HelpTip>
-          </h2>
-          <div className="manual-form-row">
-            <input
-              type="number" inputMode="decimal" min="0" step="any" placeholder="Berat sebelum hamil (kg)"
-              value={bioDraftWeight} onChange={(e) => setBioDraftWeight(e.target.value)}
-            />
-            <input
-              type="number" inputMode="decimal" min="0" step="any" placeholder="Tinggi badan (cm)"
-              value={bioDraftHeight} onChange={(e) => setBioDraftHeight(e.target.value)}
-            />
-          </div>
-          {bioError && <div className="error-box"><AlertTriangle size={13} /> {bioError}</div>}
-          {bmi != null && (
-            <p className="format-hint" style={{ marginTop: 10 }}>
-              BMI sebelum hamil: <strong>{bmi.toFixed(1)}</strong> ·{" "}
-              <span style={{ color: BMI_CATEGORY_META[bmiCat]?.color, fontWeight: 600 }}>
-                {BMI_CATEGORY_META[bmiCat]?.label}
-              </span>
-            </p>
-          )}
-          <div className="manual-form-actions">
-            <button className="manual-form-save" onClick={saveBio} disabled={bioSaving}>
-              {bioSaving ? "Menyimpan…" : "Simpan"}
-            </button>
-          </div>
-        </div>
-
-        </>)}
-
-        {/* Berat badan — consolidated section (moved here from Dashboard,
-            redesigned per a reference app the user shared: a featured stat
-            card, a static start/change/now range bar, a daily trend, and a
-            monthly gain bar chart — same structure, Bloom's own dark theme). */}
-        <div className="panel full">
-          <h2>
-            <Scale size={18} /> Berat badan
-            <HelpTip label="Soal target kenaikan berat badan">
-              Target kenaikan (panduan IOM 2009) dihitung dari BMI sebelum hamil — isi panel di
-              atas untuk melihatnya di sini. Panduan umum, bukan pengganti anjuran dokter/bidan,
-              dan cuma berlaku untuk kehamilan satu janin (bukan kembar).
-            </HelpTip>
-          </h2>
-
-          <div className="weight-feature-card">
-            <div className="weight-feature-value">{latestWeightRow ? `${latestWeightRow.weight_kg}kg` : "—"}</div>
-            <div className="weight-feature-label">
-              Berat badan terakhir{latestWeightRow ? ` · ${latestWeightRow.date}` : ""}
-            </div>
-            {!weightFormOpen && (
-              <button type="button" className="weight-add-btn" onClick={openWeightForm}>+ Tambahkan berat</button>
-            )}
-          </div>
-
-          {weightFormOpen && (
-            <div className="manual-form">
-              <div className="manual-form-row">
-                <input
-                  type="number" inputMode="decimal" min="0" step="any" placeholder="Berat badan (kg)"
-                  value={weightDraft} onChange={(e) => setWeightDraft(e.target.value)}
-                />
-              </div>
-              {!weightDateOpen ? (
-                <button type="button" className="weight-date-toggle" onClick={() => setWeightDateOpen(true)}>
-                  Catat untuk tanggal lain (bukan hari ini)
-                </button>
-              ) : (
-                <div className="manual-form-row">
-                  <input type="date" value={weightFormDate} onChange={(e) => setWeightFormDate(e.target.value)} />
-                </div>
-              )}
-              {weightError && <div className="error-box"><AlertTriangle size={13} /> {weightError}</div>}
-              <div className="manual-form-actions">
-                <button className="manual-form-save" onClick={handleSaveWeight} disabled={weightSaving}>
-                  {weightSaving ? "Menyimpan…" : "Simpan"}
-                </button>
-                <button className="manual-form-cancel" onClick={closeWeightForm}>Batal</button>
-              </div>
-            </div>
-          )}
-
-          {latestWeightRow && !weightFormOpen && (
-            <div className="manual-form-actions" style={{ marginTop: 10 }}>
-              <ConfirmButton onConfirm={() => handleDeleteWeight(latestWeightRow.id)}>Hapus catatan terakhir</ConfirmButton>
-            </div>
-          )}
-
-          {isPrenatal && (!(prePregWeightKg && heightCm) ? (
-            <p className="format-hint">
-              <AlertTriangle size={14} />
-              <span>
-                Isi berat badan sebelum hamil & tinggi badan di panel di atas untuk melihat BMI
-                dan target kenaikan berat badan di sini.
-              </span>
-            </p>
-          ) : (
-            <div style={{ marginTop: 14 }}>
-              <p className="format-hint" style={{ marginTop: 0 }}>
-                BMI sebelum hamil: <strong>{bmi.toFixed(1)}</strong> ·{" "}
-                <span style={{ color: BMI_CATEGORY_META[bmiCat]?.color, fontWeight: 600 }}>
-                  {BMI_CATEGORY_META[bmiCat]?.label}
-                </span>{" "}
-                · Target kenaikan total: <strong>{totalGainRange[0]}–{totalGainRange[1]}kg</strong>
-              </p>
-              {actualGainLatest != null && expectedRangeLatest && gainStatusLatest && (
-                <p className="format-hint" style={{ marginTop: 6 }}>
-                  Kenaikan sejauh ini: <strong>{actualGainLatest >= 0 ? "+" : ""}{actualGainLatest.toFixed(1)}kg</strong>{" "}
-                  (target minggu ke-{gaForLatest.weeks}:{" "}
-                  {expectedRangeLatest.minKg.toFixed(1)}–{expectedRangeLatest.maxKg.toFixed(1)}kg) ·{" "}
-                  <span style={{ color: GAIN_STATUS_META[gainStatusLatest]?.color, fontWeight: 600 }}>
-                    {GAIN_STATUS_META[gainStatusLatest]?.label}
-                  </span>
-                </p>
-              )}
-            </div>
-          ))}
-
-          {weightLogs.length >= 2 && firstWeightRow && latestWeightRow && (
-            <div className="weight-range-bar">
-              <div className="weight-range-end">
-                <strong>{firstWeightRow.weight_kg}kg</strong>
-                <span>Mulai</span>
-              </div>
-              <div className="weight-range-line" />
-              <div className="weight-range-mid">
-                <strong>
-                  {latestWeightRow.weight_kg - firstWeightRow.weight_kg >= 0 ? "+" : ""}
-                  {(latestWeightRow.weight_kg - firstWeightRow.weight_kg).toFixed(1)}kg
-                </strong>
-                <span>Ubah</span>
-              </div>
-              <div className="weight-range-line" />
-              <div className="weight-range-end">
-                <strong>{latestWeightRow.weight_kg}kg</strong>
-                <span>Sekarang</span>
-              </div>
-            </div>
-          )}
-
-          <div className="divider" />
-
-          <h3>
-            Tren berat badan
-            <HelpTip>
-              Garis penuh = berat badanmu. Kalau BMI sebelum hamil & HPHT sudah diisi, dua garis
-              putus-putus menunjukkan rentang kenaikan berat badan yang diharapkan (panduan IOM) di
-              setiap tanggal — idealnya garis beratmu ada DI ANTARA keduanya.
-            </HelpTip>
-          </h3>
-          {weightLogs.length === 0 ? (
-            <div className="rings-empty">
-              <div style={{ color: "var(--lilac)" }}><Scale size={26} /></div>
-              <p>Belum ada catatan berat badan. Klik &quot;Tambahkan berat&quot; di atas untuk mulai.</p>
-            </div>
-          ) : (
-            <>
-              <div className="trend-svg-wrap">
-                <svg width={wtw} height={wth} viewBox={`0 0 ${wtw} ${wth}`}>
-                  {wGridTicks.map((v, i) => (
-                    <g key={i}>
-                      <line x1={wpadL} x2={wtw - wpadR} y1={wyPos(v)} y2={wyPos(v)} stroke="rgba(243,237,233,0.08)" strokeWidth="1" />
-                      <text x={wpadL - 8} y={wyPos(v) + 4} textAnchor="end" fill="#a591a3" fontSize="10">{v.toFixed(1)}kg</text>
-                    </g>
-                  ))}
-                  {weightTrendData.map((d, i) => (
-                    <text key={d.date} x={wxPos(i)} y={wth - wpadB + 18} textAnchor="middle" fill="#a591a3" fontSize="10">{d.date}</text>
-                  ))}
-                  {expectedMinPoints && <polyline points={expectedMinPoints} fill="none" stroke="#a591a3" strokeWidth="1.5" strokeDasharray="4 4" opacity="0.6" />}
-                  {expectedMaxPoints && <polyline points={expectedMaxPoints} fill="none" stroke="#a591a3" strokeWidth="1.5" strokeDasharray="4 4" opacity="0.6" />}
-                  <polyline points={weightPoints} fill="none" stroke="#C9A6D0" strokeWidth="2.5" />
-                  {weightTrendData.map((d, i) => <circle key={i} cx={wxPos(i)} cy={wyPos(d.weight)} r="3.5" fill="#C9A6D0" />)}
-                </svg>
-              </div>
-              <div className="legend">
-                <div className="legend-item"><span className="legend-dot" style={{ background: "#C9A6D0" }} />Berat badan</div>
-                {canShowGainBand && (
-                  <div className="legend-item"><span className="legend-dot" style={{ background: "#a591a3" }} />Rentang target (IOM)</div>
-                )}
-              </div>
-            </>
-          )}
-
-          <div className="divider" />
-
-          <h3>
-            Riwayat — peningkatan berat bulanan
-            <HelpTip>
-              Kenaikan berat badan per bulan, dibandingkan dengan bulan sebelumnya (atau berat
-              sebelum hamil untuk bulan pertama).
-            </HelpTip>
-          </h3>
-          {monthlyGain.length === 0 ? (
-            <div className="rings-empty">
-              <p>Belum cukup data untuk melihat peningkatan bulanan.</p>
-            </div>
-          ) : (
-            <div className="trend-svg-wrap">
-              <svg width={mtw} height={mth} viewBox={`0 0 ${mtw} ${mth}`}>
-                {mGridTicks.map((v, i) => (
-                  <g key={i}>
-                    <line x1={mpadL} x2={mtw - mpadR} y1={myPos(v)} y2={myPos(v)} stroke="rgba(243,237,233,0.08)" strokeWidth="1" />
-                    <text x={mpadL - 8} y={myPos(v) + 4} textAnchor="end" fill="#a591a3" fontSize="10">{v.toFixed(1)}kg</text>
-                  </g>
-                ))}
-                <line x1={mpadL} x2={mtw - mpadR} y1={mZeroY} y2={mZeroY} stroke="#F3EDE9" strokeWidth="1.2" opacity="0.4" />
-                {monthlyGain.map((d, i) => {
-                  const top = d.gainKg >= 0 ? myPos(d.gainKg) : mZeroY;
-                  const height = Math.abs(myPos(d.gainKg) - mZeroY);
-                  return (
-                    <rect
-                      key={d.month} x={mxCenter(i) - mBarWidth / 2} y={top} width={mBarWidth}
-                      height={Math.max(height, 1)} rx="3" fill="#E0A94A"
-                    />
-                  );
-                })}
-                {monthlyGain.map((d, i) => (
-                  <text key={d.month} x={mxCenter(i)} y={mth - mpadB + 18} textAnchor="middle" fill="#a591a3" fontSize="10">{d.month}</text>
-                ))}
-              </svg>
-            </div>
-          )}
-        </div>
-
-        {/* Konfigurasi nutrisi — target/batas per nutrisi, termasuk custom
-            dari extra_nutrients yang pernah dicatat (mis. Laktosa dari label
-            kemasan). Baris fixed di-seed otomatis begitu bagian ini pertama
-            kali dibuka (lihat bootstrap effect); baris custom ditambahkan
-            manual di bawah. Dipakai langsung oleh Dashboard, peringatan
-            batas harian, dan chat gizi Bloom (lihat lib/nutrition.js's
-            resolveEffectiveGoals). */}
+        {/* Konfigurasi nutrisi — per-nutrient targets/limits, incl. custom ones */}
         <div className="panel full">
           <h2>
             <Target size={18} /> Konfigurasi nutrisi
@@ -1462,7 +1107,316 @@ export default function ProfilePage() {
           </div>
         </div>
 
-        {isPrenatal && (<>
+        {/* Berat badan — stat card, range bar, daily trend, monthly gain chart */}
+        <div className="panel full">
+          <h2>
+            <Scale size={18} /> Berat badan
+            <HelpTip label="Soal target kenaikan berat badan">
+              Target kenaikan (panduan IOM 2009) dihitung dari BMI sebelum hamil — isi di tab
+              Kehamilan untuk melihatnya di sini. Panduan umum, bukan pengganti anjuran dokter/bidan,
+              dan cuma berlaku untuk kehamilan satu janin (bukan kembar).
+            </HelpTip>
+          </h2>
+
+          <div className="weight-feature-card">
+            <div className="weight-feature-value">{latestWeightRow ? `${latestWeightRow.weight_kg}kg` : "—"}</div>
+            <div className="weight-feature-label">
+              Berat badan terakhir{latestWeightRow ? ` · ${latestWeightRow.date}` : ""}
+            </div>
+            {!weightFormOpen && (
+              <button type="button" className="weight-add-btn" onClick={openWeightForm}>+ Tambahkan berat</button>
+            )}
+          </div>
+
+          {weightFormOpen && (
+            <div className="manual-form">
+              <div className="manual-form-row">
+                <input
+                  type="number" inputMode="decimal" min="0" step="any" placeholder="Berat badan (kg)"
+                  value={weightDraft} onChange={(e) => setWeightDraft(e.target.value)}
+                />
+              </div>
+              {!weightDateOpen ? (
+                <button type="button" className="weight-date-toggle" onClick={() => setWeightDateOpen(true)}>
+                  Catat untuk tanggal lain (bukan hari ini)
+                </button>
+              ) : (
+                <div className="manual-form-row">
+                  <input type="date" value={weightFormDate} onChange={(e) => setWeightFormDate(e.target.value)} />
+                </div>
+              )}
+              {weightError && <div className="error-box"><AlertTriangle size={13} /> {weightError}</div>}
+              <div className="manual-form-actions">
+                <button className="manual-form-save" onClick={handleSaveWeight} disabled={weightSaving}>
+                  {weightSaving ? "Menyimpan…" : "Simpan"}
+                </button>
+                <button className="manual-form-cancel" onClick={closeWeightForm}>Batal</button>
+              </div>
+            </div>
+          )}
+
+          {latestWeightRow && !weightFormOpen && (
+            <div className="manual-form-actions" style={{ marginTop: 10 }}>
+              <ConfirmButton onConfirm={() => handleDeleteWeight(latestWeightRow.id)}>Hapus catatan terakhir</ConfirmButton>
+            </div>
+          )}
+
+          {isPrenatal && (!(prePregWeightKg && heightCm) ? (
+            <p className="format-hint">
+              <AlertTriangle size={14} />
+              <span>
+                Isi berat badan sebelum hamil & tinggi badan di{" "}
+                {kehamilanTab ? (
+                  <button type="button" className="profile-tab-link" onClick={() => selectTab(kehamilanTab)}>tab Kehamilan</button>
+                ) : "tab Kehamilan"}{" "}
+                untuk melihat BMI dan target kenaikan berat badan di sini.
+              </span>
+            </p>
+          ) : (
+            <div style={{ marginTop: 14 }}>
+              <p className="format-hint" style={{ marginTop: 0 }}>
+                BMI sebelum hamil: <strong>{bmi.toFixed(1)}</strong> ·{" "}
+                <span style={{ color: BMI_CATEGORY_META[bmiCat]?.color, fontWeight: 600 }}>
+                  {BMI_CATEGORY_META[bmiCat]?.label}
+                </span>{" "}
+                · Target kenaikan total: <strong>{totalGainRange[0]}–{totalGainRange[1]}kg</strong>
+              </p>
+              {actualGainLatest != null && expectedRangeLatest && gainStatusLatest && (
+                <p className="format-hint" style={{ marginTop: 6 }}>
+                  Kenaikan sejauh ini: <strong>{actualGainLatest >= 0 ? "+" : ""}{actualGainLatest.toFixed(1)}kg</strong>{" "}
+                  (target minggu ke-{gaForLatest.weeks}:{" "}
+                  {expectedRangeLatest.minKg.toFixed(1)}–{expectedRangeLatest.maxKg.toFixed(1)}kg) ·{" "}
+                  <span style={{ color: GAIN_STATUS_META[gainStatusLatest]?.color, fontWeight: 600 }}>
+                    {GAIN_STATUS_META[gainStatusLatest]?.label}
+                  </span>
+                </p>
+              )}
+            </div>
+          ))}
+
+          {weightLogs.length >= 2 && firstWeightRow && latestWeightRow && (
+            <div className="weight-range-bar">
+              <div className="weight-range-end">
+                <strong>{firstWeightRow.weight_kg}kg</strong>
+                <span>Mulai</span>
+              </div>
+              <div className="weight-range-line" />
+              <div className="weight-range-mid">
+                <strong>
+                  {latestWeightRow.weight_kg - firstWeightRow.weight_kg >= 0 ? "+" : ""}
+                  {(latestWeightRow.weight_kg - firstWeightRow.weight_kg).toFixed(1)}kg
+                </strong>
+                <span>Ubah</span>
+              </div>
+              <div className="weight-range-line" />
+              <div className="weight-range-end">
+                <strong>{latestWeightRow.weight_kg}kg</strong>
+                <span>Sekarang</span>
+              </div>
+            </div>
+          )}
+
+          <div className="divider" />
+
+          <h3>
+            Tren berat badan
+            <HelpTip>
+              Garis penuh = berat badanmu. Kalau BMI sebelum hamil & HPHT sudah diisi, dua garis
+              putus-putus menunjukkan rentang kenaikan berat badan yang diharapkan (panduan IOM) di
+              setiap tanggal — idealnya garis beratmu ada DI ANTARA keduanya.
+            </HelpTip>
+          </h3>
+          {weightLogs.length === 0 ? (
+            <div className="rings-empty">
+              <div style={{ color: "var(--lilac)" }}><Scale size={26} /></div>
+              <p>Belum ada catatan berat badan. Klik &quot;Tambahkan berat&quot; di atas untuk mulai.</p>
+            </div>
+          ) : (
+            <>
+              <div className="trend-svg-wrap">
+                <svg width={wtw} height={wth} viewBox={`0 0 ${wtw} ${wth}`}>
+                  {wGridTicks.map((v, i) => (
+                    <g key={i}>
+                      <line x1={wpadL} x2={wtw - wpadR} y1={wyPos(v)} y2={wyPos(v)} stroke="rgba(243,237,233,0.08)" strokeWidth="1" />
+                      <text x={wpadL - 8} y={wyPos(v) + 4} textAnchor="end" fill="#a591a3" fontSize="10">{v.toFixed(1)}kg</text>
+                    </g>
+                  ))}
+                  {weightTrendData.map((d, i) => (
+                    <text key={d.date} x={wxPos(i)} y={wth - wpadB + 18} textAnchor="middle" fill="#a591a3" fontSize="10">{d.date}</text>
+                  ))}
+                  {expectedMinPoints && <polyline points={expectedMinPoints} fill="none" stroke="#a591a3" strokeWidth="1.5" strokeDasharray="4 4" opacity="0.6" />}
+                  {expectedMaxPoints && <polyline points={expectedMaxPoints} fill="none" stroke="#a591a3" strokeWidth="1.5" strokeDasharray="4 4" opacity="0.6" />}
+                  <polyline points={weightPoints} fill="none" stroke="#C9A6D0" strokeWidth="2.5" />
+                  {weightTrendData.map((d, i) => <circle key={i} cx={wxPos(i)} cy={wyPos(d.weight)} r="3.5" fill="#C9A6D0" />)}
+                </svg>
+              </div>
+              <div className="legend">
+                <div className="legend-item"><span className="legend-dot" style={{ background: "#C9A6D0" }} />Berat badan</div>
+                {canShowGainBand && (
+                  <div className="legend-item"><span className="legend-dot" style={{ background: "#a591a3" }} />Rentang target (IOM)</div>
+                )}
+              </div>
+            </>
+          )}
+
+          <div className="divider" />
+
+          <h3>
+            Riwayat — peningkatan berat bulanan
+            <HelpTip>
+              Kenaikan berat badan per bulan, dibandingkan dengan bulan sebelumnya (atau berat
+              sebelum hamil untuk bulan pertama).
+            </HelpTip>
+          </h3>
+          {monthlyGain.length === 0 ? (
+            <div className="rings-empty">
+              <p>Belum cukup data untuk melihat peningkatan bulanan.</p>
+            </div>
+          ) : (
+            <div className="trend-svg-wrap">
+              <svg width={mtw} height={mth} viewBox={`0 0 ${mtw} ${mth}`}>
+                {mGridTicks.map((v, i) => (
+                  <g key={i}>
+                    <line x1={mpadL} x2={mtw - mpadR} y1={myPos(v)} y2={myPos(v)} stroke="rgba(243,237,233,0.08)" strokeWidth="1" />
+                    <text x={mpadL - 8} y={myPos(v) + 4} textAnchor="end" fill="#a591a3" fontSize="10">{v.toFixed(1)}kg</text>
+                  </g>
+                ))}
+                <line x1={mpadL} x2={mtw - mpadR} y1={mZeroY} y2={mZeroY} stroke="#F3EDE9" strokeWidth="1.2" opacity="0.4" />
+                {monthlyGain.map((d, i) => {
+                  const top = d.gainKg >= 0 ? myPos(d.gainKg) : mZeroY;
+                  const height = Math.abs(myPos(d.gainKg) - mZeroY);
+                  return (
+                    <rect
+                      key={d.month} x={mxCenter(i) - mBarWidth / 2} y={top} width={mBarWidth}
+                      height={Math.max(height, 1)} rx="3" fill="#E0A94A"
+                    />
+                  );
+                })}
+                {monthlyGain.map((d, i) => (
+                  <text key={d.month} x={mxCenter(i)} y={mth - mpadB + 18} textAnchor="middle" fill="#a591a3" fontSize="10">{d.month}</text>
+                ))}
+              </svg>
+            </div>
+          )}
+        </div>
+      </div>
+      )}
+
+      {activeTab === "kehamilan" && isPrenatal && (<>
+      <div className="bloom-grid" role="tabpanel" id="profile-panel-kehamilan" aria-labelledby="profile-tab-kehamilan">
+        {/* Usia kehamilan (dari HPHT) + progress tracker */}
+        <div className="panel full">
+          <h2>
+            Usia kehamilan
+            <HelpTip label="Apa itu HPHT">
+              <strong>HPHT</strong> = Hari Pertama Haid Terakhir, yaitu tanggal mulai menstruasi
+              terakhirmu sebelum hamil. Ini patokan standar dokter/bidan untuk menghitung usia
+              kehamilan dan HPL (Hari Perkiraan Lahir) — Bloom memakai tanggal yang sama (aturan
+              Naegele: HPL = HPHT + 280 hari).
+            </HelpTip>
+          </h2>
+          {!hpht && !hphtEditing && (
+            <button className="manual-form-save" onClick={openHphtForm}>+ Isi tanggal</button>
+          )}
+          {hphtEditing && (
+            <div className="hpht-form">
+              <div className="name-filter-row">
+                <button
+                  type="button" className={`name-filter-btn ${hphtInputMode === "hpht" ? "active" : ""}`}
+                  onClick={() => switchHphtMode("hpht")}
+                >
+                  Saya tahu HPHT
+                </button>
+                <button
+                  type="button" className={`name-filter-btn ${hphtInputMode === "hpl" ? "active" : ""}`}
+                  onClick={() => switchHphtMode("hpl")}
+                >
+                  Saya tahu HPL (dari dokter)
+                </button>
+              </div>
+              <label className="extra-nutrient-label">
+                {hphtInputMode === "hpl"
+                  ? "HPL — tanggal perkiraan lahir yang diberikan dokter/USG"
+                  : "HPHT — tanggal hari pertama haid terakhirmu"}
+              </label>
+              <input type="date" value={hphtDraft} onChange={(e) => setHphtDraft(e.target.value)} />
+              {hphtInputMode === "hpl" && hphtDraft && (
+                <p className="format-hint">→ HPHT dihitung otomatis: {formatDateID(computeHPHTFromHPL(hphtDraft))}</p>
+              )}
+              {hphtError && <div className="error-box"><AlertTriangle size={13} /> {hphtError}</div>}
+              <div className="manual-form-actions">
+                <button className="manual-form-save" onClick={saveHpht} disabled={hphtSaving}>
+                  {hphtSaving ? "Menyimpan…" : "Simpan"}
+                </button>
+                <button className="manual-form-cancel" onClick={() => setHphtEditing(false)}>Batal</button>
+              </div>
+            </div>
+          )}
+          {hpht && !hphtEditing && (
+            <div className="pregnancy-info">
+              <div className="pregnancy-stats">
+                <div className="pregnancy-stat">
+                  <span className="pregnancy-stat-value">{formatGestationalAge(gestationalAge)}</span>
+                  <span className="pregnancy-stat-label">Usia kehamilan</span>
+                </div>
+                <div className="pregnancy-stat">
+                  <span className="pregnancy-stat-value">{formatDateID(hpl)}</span>
+                  <span className="pregnancy-stat-label">HPL (perkiraan lahir)</span>
+                </div>
+                <div className="pregnancy-stat">
+                  <span className="pregnancy-stat-value">Trimester {trimester.slice(1)}</span>
+                  <span className="pregnancy-stat-label">Dihitung otomatis</span>
+                </div>
+              </div>
+              <div className="water-bar-track">
+                <div className="water-bar-fill" style={{ width: `${gaProgressPct}%`, background: "var(--lilac)" }} />
+              </div>
+              <div className="pregnancy-progress-label">
+                <span>Minggu {gestationalAge?.weeks ?? 0} dari {FULL_TERM_WEEKS}</span>
+              </div>
+              <button className="extra-nutrient-add" style={{ marginTop: 12 }} onClick={openHphtForm}>Ubah HPHT/HPL</button>
+            </div>
+          )}
+        </div>
+
+        {/* Berat & tinggi badan sebelum hamil — optional, used by lib/weight.js */}
+        <div className="panel full">
+          <h2>
+            Berat & tinggi badan sebelum hamil
+            <HelpTip label="Kenapa ini dibutuhkan">
+              Dipakai untuk menghitung BMI dan target kenaikan berat badan selama kehamilan
+              (panduan IOM 2009) — ditampilkan di panel &quot;Berat badan&quot; di tab Dashboard. Boleh
+              dikosongkan; panel target kenaikan cuma tidak muncul kalau salah satu belum diisi.
+              Panduan umum, bukan pengganti anjuran dokter/bidan (dan cuma berlaku untuk kehamilan
+              satu janin, bukan kembar).
+            </HelpTip>
+          </h2>
+          <div className="manual-form-row">
+            <input
+              type="number" inputMode="decimal" min="0" step="any" placeholder="Berat sebelum hamil (kg)"
+              value={bioDraftWeight} onChange={(e) => setBioDraftWeight(e.target.value)}
+            />
+            <input
+              type="number" inputMode="decimal" min="0" step="any" placeholder="Tinggi badan (cm)"
+              value={bioDraftHeight} onChange={(e) => setBioDraftHeight(e.target.value)}
+            />
+          </div>
+          {bioError && <div className="error-box"><AlertTriangle size={13} /> {bioError}</div>}
+          {bmi != null && (
+            <p className="format-hint" style={{ marginTop: 10 }}>
+              BMI sebelum hamil: <strong>{bmi.toFixed(1)}</strong> ·{" "}
+              <span style={{ color: BMI_CATEGORY_META[bmiCat]?.color, fontWeight: 600 }}>
+                {BMI_CATEGORY_META[bmiCat]?.label}
+              </span>
+            </p>
+          )}
+          <div className="manual-form-actions">
+            <button className="manual-form-save" onClick={saveBio} disabled={bioSaving}>
+              {bioSaving ? "Menyimpan…" : "Simpan"}
+            </button>
+          </div>
+        </div>
+
         {/* Calon nama bayi */}
         <div className="panel full">
           <h2>Tambah calon nama</h2>
@@ -1534,16 +1488,59 @@ export default function ProfilePage() {
             })
           )}
         </div>
-        </>)}
       </div>
-
-      {isPrenatal && <p className="disclaimer">
+      <p className="disclaimer">
         Usia kehamilan cuma perkiraan kalender (aturan Naegele: HPHT + 280 hari), bukan pengganti
         perhitungan USG dokter. Daftar calon nama bersifat pribadi dan cuma bisa diakses lewat
         akunmu — cocok buat brainstorming nama bareng pasangan sebelum diputuskan. Target kenaikan
         berat badan mengikuti panduan umum IOM (2009) berdasarkan BMI sebelum hamil, cuma berlaku
         untuk kehamilan satu janin, dan juga bukan anjuran medis personal.
-      </p>}
+      </p>
+      </>)}
+
+      {activeTab === "karier" && (
+      <div className="bloom-grid" role="tabpanel" id="profile-panel-karier" aria-labelledby="profile-tab-karier">
+        {/* Preferensi Career radar — dipakai pencarian harian + draf surat lamaran */}
+        <div className="panel full">
+          <h2>
+            <Briefcase size={18} /> Preferensi Career radar
+            <HelpTip label="Soal pencarian harian">
+              Tiap pagi (06:30 WIB) Bloom mencari lowongan, beasiswa, dan program baru sesuai fokus
+              di sini, lalu menambahkannya ke Career radar-mu. Ringkasan CV dipakai untuk membuat
+              draf surat lamaran. Bloom tidak pernah melamar atas namamu.
+            </HelpTip>
+          </h2>
+          <label className="extra-nutrient-label">Fokus pencarian</label>
+          <textarea className="profile-textarea" rows={3} maxLength={500} value={careerDraft.focus}
+            placeholder={role === "kid" ? "mis. beasiswa SMP/SMA, olimpiade sains, lomba coding pelajar" : "mis. remote Machine Learning Engineer, beasiswa S2 data science"}
+            onChange={(e) => setCareerDraft((d) => ({ ...d, focus: e.target.value }))} />
+          <label className="extra-nutrient-label">Jenis</label>
+          <div className="choice-row">
+            {CAREER_KINDS.map((k) => {
+              const on = careerDraft.kinds.includes(k);
+              return (
+                <button key={k} type="button" className={`choice-btn ${on ? "active" : ""}`}
+                  onClick={() => setCareerDraft((d) => ({ ...d, kinds: on ? d.kinds.filter((x) => x !== k) : [...d.kinds, k] }))}>
+                  {CAREER_KIND_LABEL[k]}
+                </button>
+              );
+            })}
+          </div>
+          <label className="extra-nutrient-label">Lokasi</label>
+          <input className="profile-input" type="text" maxLength={200} value={careerDraft.locations}
+            placeholder="mis. Indonesia, remote APAC/EU"
+            onChange={(e) => setCareerDraft((d) => ({ ...d, locations: e.target.value }))} />
+          <label className="extra-nutrient-label">Ringkasan CV (untuk draf surat lamaran)</label>
+          <textarea className="profile-textarea" rows={4} maxLength={2000} value={careerDraft.cv_summary}
+            placeholder="Pengalaman, pendidikan, pencapaian utama…"
+            onChange={(e) => setCareerDraft((d) => ({ ...d, cv_summary: e.target.value }))} />
+          <div className="manual-form-actions">
+            <button className="manual-form-save" onClick={saveCareer} disabled={careerSaving}>{careerSaving ? "Menyimpan…" : "Simpan preferensi"}</button>
+          </div>
+          {careerMsg && <p className="format-hint">{careerMsg}</p>}
+        </div>
+      </div>
+      )}
     </div>
   );
 }

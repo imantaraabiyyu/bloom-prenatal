@@ -1,12 +1,4 @@
-# =============================================================================
-# Bloom — LOCAL DEV image (hot reload). Not used for production: Vercel
-# builds and deploys the app itself.
-# -----------------------------------------------------------------------------
-# Follows the conventions of kredivo-docs/docker (".local" dev variant,
-# non-root user, dumb-init as PID 1, /app workdir, TZ), adapted to Node since
-# that template is Python-specific. Source code is NOT copied in: compose
-# bind-mounts the repo at /app so `next dev` hot-reloads your edits.
-# =============================================================================
+# Bloom local dev image (hot reload); production is deployed by Vercel.
 FROM node:20.18.1-bookworm-slim
 
 LABEL MAINTAINER="imantaraabiyyu"
@@ -15,11 +7,7 @@ LABEL DESCRIPTION="bloom-web-local"
 ENV TZ=Asia/Jakarta
 ENV NEXT_TELEMETRY_DISABLED=1
 
-# - dumb-init: proper signal handling / zombie reaping (Ctrl-C stops cleanly)
-# - socat: forwards 127.0.0.1:54321 in the container to the local Supabase
-#   API on the host, so one NEXT_PUBLIC_SUPABASE_URL works for both the
-#   browser and server routes (see scripts/docker-entrypoint.sh)
-# - tzdata: Asia/Jakarta, matching the app's WIB date logic
+# socat forwards container 127.0.0.1:54321 to host Supabase (see docker-entrypoint.sh)
 RUN apt-get update \
     && apt-get install -y --no-install-recommends dumb-init socat tzdata ca-certificates \
     && ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone \
@@ -27,8 +15,7 @@ RUN apt-get update \
 
 WORKDIR /app
 
-# Pre-create the dirs compose mounts named volumes on, owned by the non-root
-# `node` user, so those volumes inherit that ownership on first use.
+# Pre-create named-volume mount points so the volumes inherit node ownership.
 RUN mkdir -p /app/node_modules /app/.next && chown -R node:node /app
 
 COPY --chown=node:node scripts/docker-entrypoint.sh /usr/local/bin/bloom-entrypoint

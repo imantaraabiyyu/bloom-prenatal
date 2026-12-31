@@ -1,8 +1,6 @@
 @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,500;9..144,600&family=Work+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap');
 
 :root {
-  /* Deepened from the original dark-plum values for a richer, more
-     "premium" feel -- same hue family, just less mid-tone/washed-out. */
   --bg1: #2e1f38; --bg2: #1c1220; --bg3: #120b10;
   --text: #F3EDE9; --text-dim: #cbb8c9; --text-dimmer: #a591a3; --text-faint: #8a7a89;
   --accent: #E0A94A; --lilac: #C9A6D0; --sage: #8FAE8B; --rose: #C77B7B;
@@ -18,10 +16,7 @@ html, body {
 a { color: inherit; }
 button, input { font-family: inherit; }
 
-/* env(safe-area-inset-*) resolves to 0 outside standalone/edge-to-edge
-   mode (viewportFit:"cover" in layout.js is what turns it on at all) --
-   the left/right add here is a no-op in a normal browser tab, and only
-   matters once installed, mainly in landscape on a curved-edge phone. */
+/* safe-area insets are 0 unless installed (viewportFit:"cover" in layout.js). */
 .wrap { max-width: 960px; margin: 0 auto; padding: 0 calc(20px + env(safe-area-inset-right)) 60px calc(20px + env(safe-area-inset-left)); }
 
 /* ---------- Auth ---------- */
@@ -44,8 +39,6 @@ button, input { font-family: inherit; }
 .auth-note { margin-top: 18px; font-size: 11px; color: var(--text-faint); line-height: 1.6; text-align: center; }
 
 /* ---------- Topbar ---------- */
-/* Same env(safe-area-inset-top) reasoning as .wrap above -- pushes the
-   avatar/name/logout row clear of the status bar/notch once installed. */
 .topbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: calc(20px + env(safe-area-inset-top)) 0 0; }
 .topbar-left { display: flex; align-items: center; gap: 10px; }
 .avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: #2B1B2E; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; font-family: 'Fraunces', serif; }
@@ -65,7 +58,7 @@ button, input { font-family: inherit; }
 .trimester-row { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
 .trimester-btn { display: inline-block; font-family: 'IBM Plex Mono', monospace; font-size: 12px; padding: 8px 14px; border-radius: 100px; border: 1px solid rgba(243,237,233,0.2); background: transparent; color: var(--text-dim); }
 .trimester-btn.active { background: var(--accent); color: #2B1B2E; border-color: var(--accent); font-weight: 500; }
-.trimester-btn.readonly { cursor: default; } /* derived from HPHT + viewed date now, not clickable */
+.trimester-btn.readonly { cursor: default; } /* derived from HPHT, not clickable */
 .trimester-hint { margin-top: 10px; max-width: 480px; }
 
 /* ---------- Summary ---------- */
@@ -79,16 +72,7 @@ button, input { font-family: inherit; }
 .status-mid { background: rgba(227,182,94,0.18); color: var(--accent); }
 .status-low { background: rgba(199,123,99,0.18); color: var(--rose); }
 
-/* ---------- Grid / panels ---------- */
-/* minmax(0, 1fr), not a bare 1fr -- a bare 1fr track's automatic minimum
-   size is "auto" (its content's min-content size), so wide content deep
-   inside a panel (the trend chart's SVG, the history table) would force
-   this track -- and the whole page's layout width -- to grow to fit it
-   instead of the descendant's own overflow-x:auto ever kicking in. On a
-   mobile viewport that shows up as the *entire page* zooming out to fit,
-   not just that one panel. minmax(0, ...) is the standard fix -- lets the
-   track shrink to the available width and pushes the overflow handling
-   back down to wherever it's actually supposed to happen. */
+/* ---------- Grid / panels (minmax(0,1fr) so wide content can't widen the page) ---------- */
 .bloom-grid { max-width: 920px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
 @media (min-width: 820px) { .bloom-grid { grid-template-columns: 340px minmax(0, 1fr); } }
 .panel { background: var(--panel); border: 1px solid var(--panel-border); border-radius: 18px; padding: 22px; box-shadow: var(--panel-shadow); }
@@ -107,10 +91,7 @@ button, input { font-family: inherit; }
 .sample-btn:hover { color: var(--accent); }
 .error-box { margin-top: 10px; background: rgba(199,123,99,0.12); border: 1px solid rgba(199,123,99,0.3); border-radius: 10px; padding: 9px 11px; font-size: 12.5px; color: #E8B8A8; display: flex; align-items: flex-start; gap: 6px; }
 .error-box svg { flex-shrink: 0; margin-top: 1px; }
-/* Deterministic (exact-math) daily-limit-exceeded banner -- same red visual
-   language as .error-box above, deliberately distinct from the soft/never-red
-   Gemini verdict badge in the Chat tab (see app/dashboard/chat/page.js's
-   VERDICT_BADGES) since this one IS meant to read as a clear warning. */
+/* Exact-math limit banner: the only red warning; chat verdicts stay soft. */
 .limit-warning-banner { margin: 14px 0; background: rgba(199,123,99,0.14); border: 1px solid rgba(199,123,99,0.35); border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.55; color: #E8B8A8; display: flex; align-items: flex-start; gap: 8px; }
 .limit-warning-banner svg { flex-shrink: 0; margin-top: 2px; }
 .format-hint { margin-top: 14px; font-size: 11.5px; color: var(--text-dimmer); line-height: 1.6; display: flex; align-items: flex-start; gap: 6px; }
@@ -194,13 +175,11 @@ button, input { font-family: inherit; }
 .ring-legend-more:hover { color: var(--accent); }
 .date-controls { width: 100%; max-width: 260px; }
 .date-controls .divider { margin: 14px 0; }
-/* "Hari ini" is always rendered now (never conditionally hidden) — .active
-   marks "you're already here" instead of hiding the button. */
 .today-btn { font-family: 'IBM Plex Mono', monospace; font-size: 11.5px; padding: 7px 13px; border-radius: 100px; border: 1px solid rgba(227,182,94,0.4); background: rgba(227,182,94,0.08); color: var(--accent); cursor: pointer; white-space: nowrap; }
 .today-btn:hover { background: rgba(227,182,94,0.16); }
 .today-btn.active { background: var(--accent); color: #2B1B2E; font-weight: 600; }
 
-/* ---------- Mini calendar (day picker, replaces the old day-nav) ---------- */
+/* ---------- Mini calendar (day picker) ---------- */
 .mini-calendar { margin-top: 14px; background: rgba(0,0,0,0.15); border: 1px solid rgba(243,237,233,0.1); border-radius: 14px; padding: 12px; }
 .mini-calendar-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; font-family: 'IBM Plex Mono', monospace; font-size: 12.5px; color: var(--text-dim); }
 .mini-calendar-header button { background: rgba(243,237,233,0.08); border: none; color: var(--text); width: 24px; height: 24px; border-radius: 6px; cursor: pointer; }
@@ -232,20 +211,12 @@ button, input { font-family: inherit; }
 .pregnancy-progress-label { margin-top: 8px; font-size: 12px; color: var(--text-dimmer); font-family: 'IBM Plex Mono', monospace; }
 
 /* ---------- Weight tracker (Profil) ---------- */
-/* Featured stat card -- mirrors .summary-card/.pregnancy-stat-value's big
-   Fraunces-serif-number treatment, just larger/boxed to read as THE number
-   on this panel (same spirit as the reference screenshot's big stat card,
-   in Bloom's own accent color instead of its literal light blue). */
 .weight-feature-card { background: rgba(224,169,74,0.14); border: 1px solid rgba(224,169,74,0.3); border-radius: 18px; padding: 22px 20px; text-align: center; margin-top: 6px; }
 .weight-feature-value { font-family: 'Fraunces', serif; font-size: 36px; font-weight: 500; color: var(--accent); line-height: 1.15; }
 .weight-feature-label { font-size: 12.5px; color: var(--text-dim); margin-top: 6px; font-family: 'IBM Plex Mono', monospace; text-transform: uppercase; letter-spacing: .05em; }
-/* Pill-shaped, per the reference's "Tambahkan berat" button -- same accent
-   color/weight as .manual-form-save, just fully rounded. */
 .weight-add-btn { display: block; width: 100%; margin-top: 16px; padding: 13px; border-radius: 999px; border: none; background: var(--accent); color: #2B1B2E; font-weight: 600; font-size: 14px; cursor: pointer; text-align: center; }
 .weight-add-btn:hover:not(:disabled) { filter: brightness(1.05); }
 .weight-add-btn:disabled { opacity: .6; cursor: default; }
-/* De-emphasized secondary control -- the date field stays hidden behind this
-   until the user actually needs to backfill a different day. */
 .weight-date-toggle { align-self: flex-start; background: none; border: none; color: var(--text-dimmer); font-size: 12px; cursor: pointer; padding: 2px 0; text-decoration: underline; }
 .weight-date-toggle:hover { color: var(--accent); }
 /* Static "Mulai — Ubah {delta} — Sekarang" range indicator. */
@@ -286,12 +257,7 @@ button, input { font-family: inherit; }
 .babyname-remove { background: none; border: none; color: var(--text-faint); cursor: pointer; font-size: 15px; padding: 4px 6px; border-radius: 6px; flex-shrink: 0; }
 .babyname-remove:hover { color: var(--rose); background: rgba(199,123,99,0.12); }
 
-/* ---------- Konfigurasi nutrisi (app/dashboard/profile/page.js) ----------
-   One row per nutrient (fixed or custom): name, a min/max direction
-   toggle, a numeric target input, unit, and a Save button that only shows
-   once the row is actually dirty -- same "list of editable rows" shape as
-   .babyname-row above, wrapped instead of grid-columned since a row here
-   carries more controls than a name+star+remove ever did. */
+/* ---------- Konfigurasi nutrisi (app/dashboard/profile/page.js) ---------- */
 .goal-list { display: flex; flex-direction: column; }
 .goal-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 0; border-bottom: 1px solid rgba(243,237,233,0.06); }
 .goal-row:last-child { border-bottom: none; }
@@ -317,15 +283,7 @@ button, input { font-family: inherit; }
 .nutrient-value { font-family: 'IBM Plex Mono', monospace; font-size: 11.5px; text-align: right; color: var(--text-dim); }
 .toggle-more { margin-top: 10px; background: none; border: none; color: var(--lilac); font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 4px; }
 
-/* Over-100%-of-target marker -- same idea as the rings' own "frac > 1.02"
-   dot (this page's rings-svg block) just re-expressed for an HTML bar
-   instead of an SVG circle: the fill's own color/width (already capped at
-   100%, see the Math.min(...,100) callers in page.js) doesn't change,
-   this only adds a small dot at the fill's right edge so "at target" and
-   "well over target" don't look identical. Sits inside the track's own
-   overflow:hidden, not poking past it. .hist-bar-fill doesn't get this --
-   its value is an average of already-100-capped nutrients, so it can
-   never actually be over 100. */
+/* Over-target dot so "at target" and "well over" differ (fill width is capped at 100%). */
 .nutrient-bar-fill.over::after, .water-bar-fill.over::after {
   content: ""; position: absolute; top: 50%; right: 2px;
   width: 5px; height: 5px; border-radius: 50%;
@@ -366,13 +324,8 @@ button, input { font-family: inherit; }
 .journal-entry:last-child { border-bottom: none; }
 .journal-entry-header { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
 .journal-entry-date { font-family: 'IBM Plex Mono', monospace; font-size: 11.5px; color: var(--text-dimmer); }
-/* Hidden entirely (not rendered) rather than styled differently, when HPHT
-   isn't set yet or this entry predates it -- see weekTrimesterLabel(). */
 .journal-entry-week { font-size: 11.5px; color: var(--text-faint); }
 .journal-entry-mood { font-size: 12px; color: var(--lilac); }
-/* wraps edit+delete so they land together at the row's end — moved the
-   margin-left:auto here (off .journal-entry-remove) so the two buttons sit
-   next to each other instead of delete alone drifting to the far right */
 .journal-entry-actions { margin-left: auto; display: flex; align-items: center; gap: 4px; }
 .journal-entry-edit { background: none; border: none; color: var(--text-faint); cursor: pointer; font-size: 13px; padding: 2px 6px; border-radius: 6px; line-height: 1; }
 .journal-entry-edit:hover { color: var(--accent); background: rgba(227,182,94,0.12); }
@@ -396,9 +349,7 @@ button, input { font-family: inherit; }
 .pending-item.pending-voice { width: auto; display: flex; flex-direction: column; gap: 8px; max-width: 320px; }
 .pending-voice-row { display: flex; align-items: center; }
 .pending-item.pending-voice audio { height: 36px; max-width: 240px; }
-/* explicit class instead of a blanket ".pending-item button" — the voice
-   card now holds more buttons (transcribe, use-as-note) that must NOT get
-   this same corner-badge treatment */
+/* Explicit class: other voice-card buttons must not get this corner badge. */
 .pending-remove-btn { position: absolute; top: -7px; right: -7px; width: 20px; height: 20px; border-radius: 50%; border: none; background: rgba(28,18,25,0.9); color: var(--text); font-size: 11px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
 .pending-remove-btn:hover { background: var(--rose); color: #2B1B2E; }
 
@@ -428,14 +379,10 @@ button, input { font-family: inherit; }
 .entry-attachment-broken { width: 120px; height: 60px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 11px; color: var(--text-faint); background: rgba(243,237,233,0.05); border-radius: 10px; padding: 6px; }
 .entry-attachment-remove { position: absolute; top: -7px; right: -7px; width: 20px; height: 20px; border-radius: 50%; border: none; background: rgba(28,18,25,0.9); color: var(--text); font-size: 11px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
 .entry-attachment-remove:hover { background: var(--rose); color: #2B1B2E; }
-/* click-again-to-confirm state (this button has no room for the usual
-   inline "[Ya, hapus] [Batal]" swap — see ConfirmButton's comment) */
+/* Click-again-to-confirm state (no room for the inline Ya/Batal swap). */
 .entry-attachment-remove.confirming { background: var(--rose); color: #2B1B2E; }
 
-/* ---------- In-app nutrition chat (app/dashboard/chat/page.js) ----------
-   An app-style view: sessions sidebar (a slide-in drawer under 820px) and
-   a chat pane = slim chat bar + scrolling thread + composer. The page is
-   capped to the viewport so only the thread scrolls. */
+/* ---------- In-app nutrition chat (app/dashboard/chat/page.js) ---------- */
 .sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .chat-page { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
 @media (min-width: 561px) { .chat-page { padding-bottom: 20px; } }
@@ -524,8 +471,7 @@ button, input { font-family: inherit; }
 .nutri-chips li.limit { background: rgba(227,182,94,0.10); box-shadow: inset 0 0 0 1px rgba(227,182,94,0.28); }
 .verdict-pill { margin-top: 10px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; font-weight: 600; border-radius: 10px; padding: 8px 11px; }
 .verdict-reason { font-weight: 400; font-size: 12.5px; opacity: .9; }
-/* soft on purpose: no red even for "kurangi_dulu" — red stays reserved for
-   the Dashboard's exact-math exceeded-limit banner (lib/gemini.js tone rule) */
+/* Soft on purpose: red is reserved for the Dashboard's exact-math limit banner. */
 .verdict-safe { background: rgba(143,174,139,0.15); color: #b7d3b2; }
 .verdict-caution { background: rgba(224,169,74,0.13); color: #EBC27A; }
 .nutri-save { margin-top: 12px; width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; border: none; border-radius: 12px; background: var(--accent); color: #2B1B2E; font-weight: 600; font-size: 14px; cursor: pointer; }
@@ -653,15 +599,9 @@ button, input { font-family: inherit; }
 }
 
 /* ---------- Delete confirmation (ConfirmButton) ---------- */
-/* margin-left:auto so it still lands at the end of a row on its own —
-   harmless where a flex:1 sibling already pushes it there (.meal-list-remove
-   etc.) or where a wrapper already carries its own margin-left:auto
-   (.journal-entry-actions), since that space has already been claimed by
-   the time this applies and there's nothing left for it to expand into. */
 .confirm-inline { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; margin-left: auto; }
 .confirm-inline-note { font-size: 11px; color: var(--text-dimmer); }
-/* extra class of specificity beats context-scoped rules like
-   .chat-bubble-actions button, which would otherwise win by source order */
+/* Extra specificity beats context rules like .chat-bubble-actions button. */
 .confirm-inline .confirm-inline-yes { background: var(--rose); color: #2B1B2E; border: none; text-decoration: none; font-size: 11.5px; padding: 5px 10px; border-radius: 100px; cursor: pointer; font-weight: 600; white-space: nowrap; }
 .confirm-inline .confirm-inline-yes:hover { filter: brightness(1.1); }
 .confirm-inline .confirm-inline-cancel { background: rgba(243,237,233,0.08); border: none; color: var(--text-dim); text-decoration: none; font-size: 11.5px; padding: 5px 9px; border-radius: 100px; cursor: pointer; white-space: nowrap; }
@@ -672,23 +612,15 @@ button, input { font-family: inherit; }
 
 /* ---------- Mobile ---------- */
 @media (max-width: 560px) {
-  /* Height of the fixed bottom tab bar below (content box, not counting the
-     safe-area inset it also pads with) -- named once so the bar's own
-     padding and every page's bottom clearance for it can't drift apart. */
+  /* Bottom tab bar height (content box), shared by the bar and page clearance. */
   :root { --bottom-nav-h: 58px; }
 
-  /* +env(safe-area-inset-bottom) clears the new fixed bottom tab bar (see
-     .topbar-nav below); left/right keep the base rule's inset handling. */
   .wrap { padding: 0 calc(14px + env(safe-area-inset-right)) calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + 12px) calc(14px + env(safe-area-inset-left)); }
   .panel { padding: 16px; border-radius: 14px; }
   .bloom-header { margin: 18px auto 20px; }
   .topbar { padding: calc(14px + env(safe-area-inset-top)) 0 0; }
 
-  /* ---------- Bottom tab bar ----------
-     Reuses the existing .topbar-nav/.nav-link markup as-is (same 4 Links on
-     every dashboard page) -- no JSX changes anywhere, just repositioned +
-     re-skinned at this breakpoint. Desktop/tablet (>560px) keeps the
-     original top-row rendering untouched. */
+  /* ---------- Bottom tab bar (restyled .topbar-nav; >560px keeps the top row) ---------- */
   .topbar-nav {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
     display: flex; gap: 0;
@@ -699,13 +631,8 @@ button, input { font-family: inherit; }
     flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px;
     padding: 6px 4px; border-radius: 12px; background: none; font-size: 10.5px;
   }
-  /* Icon above the label -- was CSS-generated content keyed off each
-     link's href; now a real lucide-react <Icon/> child in each page's
-     JSX instead (a CSS ::before can't render an SVG component), sized
-     via the size prop there rather than font-size here. */
 
-  /* fixed 3-column layout has no room to breathe under ~350px of content
-     width — stack name / bar / value so the bar stays readable */
+  /* Under ~350px stack name / bar / value so the bar stays readable. */
   .nutrient-row { grid-template-columns: 1fr; row-gap: 6px; padding: 11px 0; }
   .nutrient-value { text-align: left; }
 
@@ -720,32 +647,17 @@ button, input { font-family: inherit; }
 
   .attach-btn { flex: 1 1 auto; justify-content: center; }
   .pending-item, .pending-item img, .pending-item video { width: 78px; height: 78px; }
-  /* the rule above clamps every .pending-item to a fixed 78px square, meant
-     for photo/video thumbnails — the voice-note card's actual content
-     (transcribe prompt, streaming preview, tidied draft) is much taller and
-     was silently overflowing past that fixed box, overlapping whatever
-     rendered after it (down to the Simpan catatan button). Give it its
-     height back. */
+  /* The voice-note card is taller than the 78px thumbnail square; give its height back. */
   .pending-item.pending-voice { width: auto; height: auto; max-width: 100%; }
   .entry-attachment img, .entry-attachment video { width: 96px; height: 96px; }
   .entry-attachment-broken { width: 96px; }
 
-
-  /* ---------- Targeted label/detail text bump ----------
-     These were all under 12px at base size -- fine on a desktop panel,
-     cramped on a phone screen. Small, isolated bumps; nothing here
-     changes layout/reflow, just legibility. */
+  /* ---------- Targeted label/detail text bump ---------- */
   .summary-card .lbl, .extra-nutrient-label { font-size: 12.5px; }
   .meal-list-detail, .ring-legend-value, .pregnancy-stat-label, .vitamin-detail { font-size: 12px; }
   .mini-calendar-weekdays span, .transcript-preview-label { font-size: 12px; }
 
-  /* ---------- Targeted tap-target bump ----------
-     List-row actions people tap often on a phone -- grown via padding
-     (not font-size, so the icon itself doesn't look oversized) toward
-     Apple/Google's ~40px minimum touch-target guidance. Deliberately not
-     touching the corner remove-badges on photo/video attachment
-     thumbnails (.pending-remove-btn / .entry-attachment-remove) -- a
-     different, smaller-by-design badge convention. */
+  /* ---------- Tap-target bump toward ~40px (not the corner remove-badges) ---------- */
   .vitamin-remove, .meal-list-remove, .babyname-remove,
   .journal-entry-edit, .journal-entry-remove, .extra-nutrient-row button,
   .chat-session-remove, .goal-remove {
@@ -782,6 +694,39 @@ button, input { font-family: inherit; }
 .menu-toggle.locked { color: var(--text-dimmer); cursor: default; }
 .profile-textarea, .profile-input { width: 100%; box-sizing: border-box; margin-bottom: 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(243,237,233,0.14); background: rgba(0,0,0,0.2); color: var(--text); font: inherit; font-size: 14px; resize: vertical; }
 .profile-textarea:focus, .profile-input:focus { outline: none; border-color: var(--accent); }
+
+/* ---------- Profile tabs (sticky; solid bg since the page bg is a gradient) ---------- */
+.profile-tabs {
+  position: sticky; top: calc(8px + env(safe-area-inset-top)); z-index: 30;
+  max-width: 920px; margin: 0 auto 18px; display: flex; gap: 4px; padding: 5px;
+  border-radius: 16px; border: 1px solid var(--panel-border);
+  background: rgba(28,18,25,0.94); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 6px 20px rgba(0,0,0,0.3);
+}
+.profile-tab {
+  flex: 1 1 0; min-width: 0; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  padding: 7px 4px; border: none; border-radius: 12px; background: none; color: var(--text-dimmer);
+  font-size: 12.5px; cursor: pointer; position: relative;
+}
+.profile-tab:hover:not(.active):not(.locked) { color: var(--text); background: rgba(243,237,233,0.05); }
+.profile-tab.active { color: var(--accent); background: rgba(227,182,94,0.12); font-weight: 600; }
+.profile-tab.active::after { content: ""; position: absolute; left: 28%; right: 28%; bottom: 3px; height: 2px; border-radius: 2px; background: var(--accent); }
+.profile-tab.locked { opacity: .45; cursor: not-allowed; }
+.profile-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.profile-tab-icon { position: relative; display: inline-flex; }
+.profile-tab-lock { position: absolute; right: -8px; bottom: -3px; padding: 1px; border-radius: 50%; background: #1c1219; }
+.profile-tab-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-tab-hint {
+  max-width: 920px; margin: -8px auto 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 10px 12px; border-radius: 12px; font-size: 13px; color: var(--text-dim);
+  background: rgba(227,182,94,0.08); border: 1px solid rgba(227,182,94,0.25);
+}
+.profile-tab-hint span { flex: 1 1 180px; }
+.profile-tab-link { background: none; border: none; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
+@media (max-width: 560px) {
+  .profile-tabs { margin-bottom: 14px; padding: 4px; gap: 2px; }
+  .profile-tab { font-size: 11px; min-height: 50px; padding: 6px 2px; }
+}
 
 /* ---------- Career radar ---------- */
 .career-run { margin: 10px 0 0; font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: var(--text-dimmer); }
@@ -823,10 +768,7 @@ button, input { font-family: inherit; }
   .career-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
 }
 
-/* ---------- Kick counter (app/dashboard/kicks/page.js + Dashboard card) ----------
-   Layout follows the reference "Penghitung tendangan" screen (prompt, big
-   foot button, 2-hour dial marked 30/60/90 menit) in Bloom's colors: gold
-   progress arc, lilac foot. */
+/* ---------- Kick counter (app/dashboard/kicks/page.js + Dashboard card) ---------- */
 .kick-header { margin-bottom: 16px; }
 .kick-back { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-dim); text-decoration: none; margin-bottom: 14px; }
 .kick-back:hover { color: var(--text); }

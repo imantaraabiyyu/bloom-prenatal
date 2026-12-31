@@ -1,14 +1,7 @@
 "use client";
 import { useState } from "react";
 
-// Two-step delete confirmation, used by every delete button in the app.
-// First click swaps the button for an inline "[Ya, hapus] [Batal]" pair in
-// the same spot — no native window.confirm() (its unstyled OS dialog would
-// clash with the rest of this app's look), and no floating popover either
-// (some delete buttons sit inside an absolutely-positioned overlay — e.g.
-// the journal's attachment remove button — where a popover would need to
-// fight that same positioning context; an inline swap has no such problem
-// since it never leaves the normal flex-row flow it's already in).
+// Inline swap, not a popover: some delete buttons sit inside absolutely-positioned overlays.
 export default function ConfirmButton({ onConfirm, className, title, children, confirmLabel = "Ya, hapus", note }) {
   const [confirming, setConfirming] = useState(false);
 

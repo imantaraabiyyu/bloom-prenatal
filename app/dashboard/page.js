@@ -39,18 +39,16 @@ export default function Dashboard() {
 
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
-  // Trimester is no longer a manual choice — it's derived from HPHT (set in
-  // Profil) + whichever date is being viewed, see the `trimester` const below.
   const [hpht, setHpht] = useState(null);
   const [profileRow, setProfileRow] = useState(null); // birth date/sex/mode for the AKG defaults
   const [meals, setMeals] = useState([]);
   const [vitamins, setVitamins] = useState([]);
   const [vitaminChecks, setVitaminChecks] = useState({}); // { date: { vitaminId: true } }
-  const [goalRows, setGoalRows] = useState([]); // nutrient_goals rows -- see effectiveGoals below
+  const [goalRows, setGoalRows] = useState([]);
   const [dayIndex, setDayIndex] = useState(0);
   const [extraDates, setExtraDates] = useState([]); // dates jumped-to via the date picker that have no data yet
   const [pendingJumpDate, setPendingJumpDate] = useState(null);
-  const [calendarMonth, setCalendarMonth] = useState(todayISO().slice(0, 7)); // "YYYY-MM" — which month the calendar shows
+  const [calendarMonth, setCalendarMonth] = useState(todayISO().slice(0, 7)); // "YYYY-MM"
 
   const [showAll, setShowAll] = useState(false);
   const [mealError, setMealError] = useState("");
@@ -82,7 +80,7 @@ export default function Dashboard() {
   const [waterSaving, setWaterSaving] = useState(false);
   const [waterError, setWaterError] = useState("");
 
-  // today's kick-counter sessions, for the prenatal-mode shortcut card
+  // today's kick sessions for the prenatal shortcut card
   const [kickSessions, setKickSessions] = useState(null);
 
   // ---------------- bootstrap ----------------
@@ -94,7 +92,6 @@ export default function Dashboard() {
       const u = sessionData.session.user;
       setUser(u);
 
-      // profile / trimester
       let { data: profile } = await supabase.from("profiles").select("*").eq("user_id", u.id).maybeSingle();
       if (!profile) {
         const { data: created } = await supabase.from("profiles").insert({ user_id: u.id }).select().maybeSingle();
@@ -103,9 +100,7 @@ export default function Dashboard() {
       setHpht(profile?.hpht || null);
       setProfileRow(profile || null);
 
-      // vitamins catalog (seed defaults if empty). DEFAULT_VITAMINS are
-      // prenatal supplements, so only pregnancy/breastfeeding-mode members
-      // get them pre-filled; regular-mode members start with an empty list.
+      // DEFAULT_VITAMINS are prenatal supplements, so regular-mode members start empty
       let { data: vitRows } = await supabase.from("vitamins").select("*").eq("user_id", u.id).order("created_at", { ascending: true });
       if ((!vitRows || vitRows.length === 0) && profile?.nutrition_mode !== "regular") {
         const seed = DEFAULT_VITAMINS.map((v) => ({ ...v, user_id: u.id }));
@@ -114,11 +109,9 @@ export default function Dashboard() {
       }
       setVitamins(vitRows || []);
 
-      // meals
       const { data: mealRows } = await supabase.from("meals").select("*").eq("user_id", u.id).order("date", { ascending: true });
       setMeals(mealRows || []);
 
-      // vitamin checks
       const { data: checkRows } = await supabase.from("vitamin_checks").select("*").eq("user_id", u.id);
       const map = {};
       (checkRows || []).forEach((c) => {
@@ -127,11 +120,7 @@ export default function Dashboard() {
       });
       setVitaminChecks(map);
 
-      // nutrient goals (targets/limits) -- see effectiveGoals below. Seeded
-      // per-nutrient by app/dashboard/profile/page.js's "Konfigurasi nutrisi"
-      // section on first visit there; until then this is simply empty and
-      // resolveEffectiveGoals falls back to today's global defaults, same as
-      // every user saw before this feature existed.
+      // Empty until Profil seeds it; resolveEffectiveGoals then uses global defaults
       const { data: goalData } = await supabase.from("nutrient_goals").select("*").eq("user_id", u.id);
       setGoalRows(goalData || []);
 
@@ -145,8 +134,6 @@ export default function Dashboard() {
   }
 
   // ---------------- derived data ----------------
-  // `extraDates` lets the day-nav jump to any date (not just ones that
-  // already have meals/checks) so a past day can be backfilled from scratch.
   const dates = useMemo(() => {
     const set = new Set();
     meals.forEach((r) => set.add(r.date));
@@ -156,22 +143,14 @@ export default function Dashboard() {
     return Array.from(set).sort();
   }, [meals, vitaminChecks, extraDates]);
 
-  // Once a jumped-to date has been folded into `dates` above, land the
-  // day-nav on it (can't compute the index synchronously — `dates` only
-  // updates on the next render after setExtraDates).
+  // `dates` only includes a jumped-to date on the next render, so land on it here
   useEffect(() => {
     if (!pendingJumpDate) return;
     const idx = dates.indexOf(pendingJumpDate);
     if (idx >= 0) { setDayIndex(idx); setPendingJumpDate(null); }
   }, [dates, pendingJumpDate]);
 
-  // Default view is today, not the oldest day in history: `dates` is sorted
-  // ascending, so `dayIndex`'s initial 0 only happened to land on today for
-  // an account with no history yet — as soon as there's a single day of
-  // meals/checks before today, index 0 becomes the oldest entry instead.
-  // Runs once after real data loads (dates is just [todayISO()] before
-  // that, so there's nothing to correct yet), never again afterward so it
-  // doesn't fight the day-nav/"Hari ini"/date-jump the user does later.
+  // Start on today once data loads; index 0 is the oldest day once history exists
   const initialDaySetRef = useRef(false);
   useEffect(() => {
     if (loading || initialDaySetRef.current) return;
@@ -186,8 +165,6 @@ export default function Dashboard() {
     setPendingJumpDate(dateStr);
   }
 
-  // today is always present in `dates` (see the useMemo above), so this
-  // never needs the extraDates/pendingJumpDate dance jumpToDate uses.
   function goToToday() {
     const idx = dates.indexOf(todayISO());
     if (idx >= 0) setDayIndex(idx);
@@ -196,9 +173,7 @@ export default function Dashboard() {
   const clampedDayIndex = Math.min(Math.max(dayIndex, 0), Math.max(dates.length - 1, 0));
   const currentDate = dates[clampedDayIndex];
 
-  // Days actually worth marking green on the calendar — unlike `dates`
-  // above, this excludes `extraDates` (those are just navigation targets
-  // you jumped to, not real entries) and doesn't force today in either.
+  // Real entries only: excludes extraDates and doesn't force today
   const datesWithData = useMemo(() => {
     const set = new Set();
     meals.forEach((r) => set.add(r.date));
@@ -206,34 +181,15 @@ export default function Dashboard() {
     return set;
   }, [meals, vitaminChecks]);
 
-  // Keeps the calendar showing the month of whatever day is currently
-  // selected — e.g. after "Hari ini" or picking a date in a different month.
   useEffect(() => {
     if (currentDate) setCalendarMonth(currentDate.slice(0, 7));
   }, [currentDate]);
 
-  // Derived, not stored: which trimester the currently-viewed day falls in,
-  // based on HPHT (set in Profil). Browsing to a past date via the calendar
-  // shows what trimester you were in *then* — not always "now" — and the
-  // nutrient targets below follow along automatically. Falls back to
-  // Trimester 1 until HPHT/HPL is set (see the info note near the pills).
+  // Trimester of the viewed day, from HPHT; falls back to t1 until HPHT is set
   const trimester = trimesterForDate(hpht, currentDate || todayISO());
-  // Every nutrient's target/limit, direction included -- a user's own
-  // nutrient_goals row (goalRows) when they have one, else today's global
-  // TARGETS/LIMITS default (same as every user saw before this feature
-  // existed). The single seam every render block below reads through
-  // instead of TARGETS/LIMITS/NUTRIENT_META/LIMIT_META directly, so a
-  // flipped direction (e.g. protein_g set to max-type) is reflected
-  // consistently everywhere at once.
-  //
-  // Which defaults apply depends on the member's nutrition mode: prenatal =
-  // the original per-trimester TARGETS (unchanged); breastfeeding / regular
-  // = AKG 2019 by age + sex (lib/akg.js). member.mode already accounts for
-  // role (dad/kid are always regular).
+  // prenatal = per-trimester TARGETS; breastfeeding/regular = AKG 2019 by age + sex
   const mode = member.mode || profileRow?.nutrition_mode || "prenatal";
 
-  // Kick counter card (prenatal mode only) — just today's sessions; the
-  // counter itself lives at /dashboard/kicks.
   useEffect(() => {
     if (!user || member.loading || member.mode !== "prenatal") return;
     supabase.from("kick_sessions").select("date, started_at, ended_at, kick_offsets")
@@ -252,12 +208,7 @@ export default function Dashboard() {
   );
   const effectiveGoals = useMemo(() => resolveEffectiveGoals(goalRows, nutritionCtx), [goalRows, nutritionCtx]);
   const missingAgeSex = mode !== "prenatal" && profileRow && (!profileRow.birth_date || (mode === "regular" && !profileRow.sex));
-  // Which of the 15 ALL_TRACKED_NUTRIENTS keys actually have logged data,
-  // split into floor-type ("ring"/target) vs ceiling-type ("batas harian"
-  // bar) groups by each key's CURRENT effectiveGoals direction -- not by
-  // fixed NUTRIENT_ORDER/LIMIT_ORDER membership, since a user can flip
-  // either way per nutrient. A flipped nutrient simply moves from one
-  // group/section to the other.
+  // Grouped by each key's current goal direction, since users can flip it per nutrient
   const activeTrackedNutrients = useMemo(() => computeActiveTrackedNutrients(meals), [meals]);
   const activeNutrients = useMemo(
     () => activeTrackedNutrients.filter((k) => effectiveGoals[k]?.goalType !== "max"),
@@ -269,10 +220,6 @@ export default function Dashboard() {
   );
   const mealsByDay = useMemo(() => groupMealsByDay(meals), [meals]);
 
-  // Sums every ALL_TRACKED_NUTRIENTS field for one day (meals + every
-  // checked vitamin that day) -- floor/ceiling direction is a rendering
-  // concern now (effectiveGoals), not a data-shape one, so this no longer
-  // needs two parallel NUTRIENT_ORDER-only/LIMIT_ORDER-only variants.
   function dayNutrientTotals(date) {
     const base = mealsByDay[date] || {};
     const totals = {};
@@ -284,11 +231,7 @@ export default function Dashboard() {
     return totals;
   }
 
-  // Custom (non-ALL_TRACKED_NUTRIENTS) nutrients from every checked vitamin
-  // AND every meal logged that day — meals gained their own extra_nutrients
-  // column alongside vitamins' (supabase/schema.sql), so an ad-hoc
-  // composition fact Gemini found on a food label shows up here too.
-  // Informational only, no target/ring (see lib/nutrition.js).
+  // Custom nutrients from checked vitamins and meals; informational only
   function extraTotals(date) {
     const checks = vitaminChecks[date] || {};
     const merged = {};
@@ -298,9 +241,7 @@ export default function Dashboard() {
   }
 
   const totals = currentDate ? dayNutrientTotals(currentDate) : {};
-  // Single source of truth (lib/nutrition.js) shared with the dinner-reminder
-  // trigger (app/api/cron/reminders/route.js) — same "what counts as
-  // exceeded" math on both the Dashboard and the notification.
+  // Shared with the dinner-reminder cron so both use the same "exceeded" math
   const exceededToday = exceededGoalLabels(totals, effectiveGoals);
   const todaysExtraTotals = currentDate ? extraTotals(currentDate) : {};
   const datesWithMeals = dates.filter((d) => meals.some((r) => r.date === d));
@@ -368,9 +309,7 @@ export default function Dashboard() {
     setMealFormError("");
   }
 
-  // "nutrisi lain" rows for the meal form — same pattern as
-  // addVitExtraRow/updateVitExtraRow/removeVitExtraRow below, for anything
-  // not in ALL_TRACKED_NUTRIENTS (e.g. Omega-3 printed on a food label).
+  // "nutrisi lain" rows: nutrients outside ALL_TRACKED_NUTRIENTS
   function addMealExtraRow() {
     setMealFormExtra((prev) => [...prev, { label: "", unit: "", value: "" }]);
   }
@@ -511,10 +450,7 @@ export default function Dashboard() {
 
   const visibleNutrients = showAll ? activeNutrients : activeNutrients.slice(0, 5);
 
-  // pcts for summary -- floor-type (min-goal) nutrients only, same as
-  // before this feature: a mixed floor/ceiling average wouldn't mean
-  // anything coherent (100% of a ceiling-type goal is "at the limit", not
-  // "done"), so this summary stays scoped to activeNutrients (min-type).
+  // Floor-type only: a mixed floor/ceiling average wouldn't mean anything
   const pcts = activeNutrients.map((n) => (effectiveGoals[n].targetValue ? (totals[n] || 0) / effectiveGoals[n].targetValue * 100 : 0));
   const metCount = pcts.filter((p) => p >= 100).length;
   const avg = pcts.length ? pcts.reduce((a, b) => a + Math.min(b, 100), 0) / pcts.length : 0;
@@ -526,10 +462,7 @@ export default function Dashboard() {
   const lowestIdx = pcts.length ? pcts.indexOf(Math.min(...pcts)) : -1;
   const lowestLabel = lowestIdx >= 0 ? effectiveGoals[activeNutrients[lowestIdx]].label : "—";
 
-  // rings geometry — cap concurrent rings at 3 (same as Apple Watch's activity
-  // rings): color now marks status (tercukupi/hampir/kurang), not identity, but
-  // concentric arcs at different radii are still hard to compare by eye once
-  // there are more than a few, so the rest live in the legend + detail list below.
+  // Cap at 3 rings (like Apple Watch); more concentric arcs are hard to compare
   const size = 320, center = size / 2, baseRadius = 50, ringGap = 28, strokeWidth = 16;
   const ringNutrients = activeNutrients.slice(0, 3);
   const overflowCount = activeNutrients.length - ringNutrients.length;
@@ -551,15 +484,7 @@ export default function Dashboard() {
   const yPos = (v) => padT + plotH - (v / maxVal) * plotH;
   const gridTicks = [0, 25, 50, 75, 100, 125].filter((v) => v <= maxVal);
 
-  // "batas harian" trend geometry — structurally mirrors the trend geometry
-  // above but computed from activeLimitNutrients/effectiveGoals (ceiling-
-  // type, % of a daily limit) instead of activeNutrients/effectiveGoals
-  // (floor-type, % of a daily target). Kept as its own parallel block rather
-  // than a shared/generic helper — see LIMIT_ORDER's own comment in
-  // lib/nutrition.js for why floor and ceiling stay separate instead of
-  // averaging together (still true even though direction is now per-user:
-  // a day's mixed floor+ceiling trend still wouldn't mean anything coherent
-  // averaged onto one chart).
+  // "batas harian" trend geometry, kept separate: floor + ceiling can't be averaged
   const limitTrendData = datesWithMeals.map((d) => {
     const t = dayNutrientTotals(d);
     const out = { date: d };
@@ -589,8 +514,7 @@ export default function Dashboard() {
           Catat menu makan dan vitamin harianmu, lalu lihat apakah kebutuhan gizi hari ini sudah
           tercukupi — datanya tersinkron lewat akunmu di semua perangkat.
         </p>
-        {/* Read-only now — trimester follows HPHT (set in Profil) + whichever
-            date you're viewing, not a manual choice. Prenatal mode only. */}
+        {/* Read-only: trimester follows HPHT. Prenatal mode only. */}
         {mode === "prenatal" && (
           <div className="trimester-row">
             {[["t1", "Trimester 1"], ["t2", "Trimester 2"], ["t3", "Trimester 3"]].map(([key, label]) => (
@@ -977,10 +901,7 @@ export default function Dashboard() {
           )}
         </div>
 
-        {/* Nutrisi tambahan (custom, di luar ALL_TRACKED_NUTRIENTS) dari vitamin yang dicentang + menu hari ini.
-            Slug dengan goal tersimpan (diatur di Profil -> Konfigurasi nutrisi)
-            render sebagai bar progres; yang belum diatur tetap chip biasa,
-            sama seperti sebelum fitur ini ada. */}
+        {/* Custom nutrients: progress bar if a goal is set in Profil, plain chip otherwise */}
         {currentDate && Object.keys(todaysExtraTotals).length > 0 && (
           <div className="panel full">
             <h3>
@@ -1112,12 +1033,7 @@ export default function Dashboard() {
                   <text key={d.date} x={xPos(i)} y={th - padB + 18} textAnchor="middle" fill="#a591a3" fontSize="10">{d.date}</text>
                 ))}
                 {activeNutrients.map((n) => {
-                  // ALL_TRACKED_META (not NUTRIENT_META) -- activeNutrients is
-                  // now filtered by each key's CURRENT effectiveGoals
-                  // direction, not fixed NUTRIENT_ORDER membership, so a
-                  // flipped-to-min key normally in LIMIT_META (e.g. sodium_mg)
-                  // can land here too; NUTRIENT_META alone would be undefined
-                  // for it.
+                  // ALL_TRACKED_META: a flipped-to-min key may be missing from NUTRIENT_META
                   const meta = ALL_TRACKED_META[n];
                   const points = trendData.map((d, i) => `${xPos(i)},${yPos(d[n])}`).join(" ");
                   return (
@@ -1137,9 +1053,7 @@ export default function Dashboard() {
           </div>
         )}
 
-        {/* Batas harian (ceiling-type nutrients) — kept as its own section,
-            separate from the floor-type rings/nutrient-list/trend above (see
-            LIMIT_ORDER's comment in lib/nutrition.js for why). */}
+        {/* Batas harian (ceiling-type nutrients) */}
         {currentDate && activeLimitNutrients.length > 0 && (
           <div className="panel full">
             <h2>
@@ -1167,12 +1081,7 @@ export default function Dashboard() {
           </div>
         )}
 
-        {/* Tren batas harian — structurally mirrors the "Tren dari hari ke
-            hari" trend above, computed from limitTrendData/effectiveGoals
-            (ceiling-type) instead of trendData/effectiveGoals (floor-type)
-            (see the geometry block near the top of this component).
-            Deliberately a parallel block, not a shared/generic component
-            with the floor-type trend. */}
+        {/* Tren batas harian */}
         {datesWithMeals.length > 1 && activeLimitNutrients.length > 0 && (
           <div className="panel full">
             <h3>
@@ -1196,10 +1105,7 @@ export default function Dashboard() {
                   <text key={d.date} x={lxPos(i)} y={lth - lpadB + 18} textAnchor="middle" fill="#a591a3" fontSize="10">{d.date}</text>
                 ))}
                 {activeLimitNutrients.map((n) => {
-                  // ALL_TRACKED_META (not LIMIT_META) -- same reasoning as the
-                  // floor-type trend above: activeLimitNutrients can now
-                  // include a flipped-to-max key normally in NUTRIENT_META
-                  // (e.g. protein_g), which LIMIT_META alone wouldn't have.
+                  // ALL_TRACKED_META: a flipped-to-max key may be missing from LIMIT_META
                   const meta = ALL_TRACKED_META[n];
                   const points = limitTrendData.map((d, i) => `${lxPos(i)},${lyPos(d[n])}`).join(" ");
                   return (

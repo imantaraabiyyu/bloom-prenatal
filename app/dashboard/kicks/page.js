@@ -14,12 +14,7 @@ import {
 } from "@/lib/kicks";
 import { ArrowLeft, Undo2, Square, AlertTriangle, Trash2, Info } from "lucide-react";
 
-// Penghitung tendangan — mom's fetal-movement counter (prenatal mode only;
-// opened from the Dashboard's kick card). Tap the foot to start a session,
-// then once per movement. The ring fills over 2 hours; the session ends at
-// the 10th movement or at 2 hours (Buku KIA's "10 gerakan dalam 2 jam" —
-// rules and wording live in lib/kicks.js). Sessions are saved to
-// kick_sessions, so a running count survives a reload or closed tab.
+// Buku KIA: 10 movements in 2 hours (rules + wording in lib/kicks.js)
 
 const SIZE = 320;
 const HEIGHT = 330;
@@ -28,11 +23,7 @@ const RING_R = 106;
 const LABEL_R = 140;
 const CIRC = 2 * Math.PI * RING_R;
 
-// A footprint: sole (wide ball, inner arch, round heel) plus five toes on
-// an arc that follows the ball of the foot (centre ≈ 30.5,31, radius 11),
-// shrinking toward the little toe. Each toe sits at radius 11 + r + 2.8 and
-// neighbours are spaced r1 + r2 + 2.8 apart, so with the 2px stroke there's
-// an even ~0.8 gap everywhere — no outline touches another or the sole.
+// Toes on an arc around the ball (≈30.5,31, r 11), spaced for an even ~0.8 gap
 function FootIcon({ size = 64 }) {
   return (
     <svg width={size} height={size} viewBox="7 6.3 52 56" fill="none" stroke="currentColor" strokeWidth="2"
@@ -73,7 +64,6 @@ export default function KickCounterPage() {
   const ga = hpht ? computeGestationalAge(hpht, today) : null;
   const weeks = ga ? ga.weeks : null;
 
-  // Prenatal-mode only: dad, kid, or mom in Menyusui/Reguler go back.
   useEffect(() => {
     if (!member.loading && member.mode && member.mode !== "prenatal") router.replace("/dashboard");
   }, [member.loading, member.mode, router]);
@@ -102,8 +92,7 @@ export default function KickCounterPage() {
 
   const active = sessions.find((s) => !s.ended_at) || null;
 
-  // Re-render every second while counting (the time itself is always
-  // derived from started_at, so a sleeping phone can't drift).
+  // Time is derived from started_at, so a sleeping phone can't drift
   useEffect(() => {
     if (!active) return undefined;
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -130,7 +119,6 @@ export default function KickCounterPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [supabase]);
 
-  // Auto-end at the 2-hour mark.
   useEffect(() => {
     if (!active) return;
     const patch = finalizeIfExpired(active, now);

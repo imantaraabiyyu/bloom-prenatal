@@ -7,10 +7,7 @@ import {
   normalizeInviteCode, isValidInviteCode, familyErrorMessage,
 } from "@/lib/family";
 
-// One-time screen for an account that isn't in a family yet (new sign-ups,
-// and every account that existed before family groups): create a family
-// and get an invite code, or join one with a code. Existing data is never
-// touched — this only adds the membership (and, for Mom, her nutrition mode).
+// Only adds the family membership (and Mom's mode); existing data is never touched
 export default function Onboarding() {
   const router = useRouter();
   const member = useMember({ requireFamily: false });
@@ -26,7 +23,6 @@ export default function Onboarding() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  // Already in a family → nothing to do here.
   useEffect(() => {
     if (!member.loading && member.family) router.replace("/dashboard");
   }, [member.loading, member.family, router]);

@@ -69,9 +69,9 @@ schema_paths = []
 enabled = true
 # Specifies an ordered list of seed files to load during db reset.
 # Supports glob patterns relative to supabase directory: "./seeds/*.sql"
-# Local dev only: schema.sql is the same file you run on the hosted DB
-# (single source of truth); seed.local.sql adds demo data for local testing.
-sql_paths = ["./schema.sql", "./seed.local.sql"]
+# Local dev only: the schema comes from supabase/migrations/ (applied first,
+# in version order); seed.local.sql then adds demo data for local testing.
+sql_paths = ["./seed.local.sql"]
 
 [db.network_restrictions]
 # Enable management of network restrictions.

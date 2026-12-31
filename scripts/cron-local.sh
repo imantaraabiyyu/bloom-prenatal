@@ -1,9 +1,5 @@
 #!/bin/sh
-# Vercel crons don't fire locally — trigger one by hand against the dev
-# server (http://localhost:3000) using the CRON_SECRET from .env.docker.
-#
-#   npm run cron:local -- reminders morning
-#   npm run cron:local -- career
+# Vercel crons don't fire locally; usage: npm run cron:local -- reminders morning
 set -e
 cd "$(dirname "$0")/.."
 
