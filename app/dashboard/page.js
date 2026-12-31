@@ -881,7 +881,7 @@ export default function Dashboard() {
           {vitamins.length === 0 ? (
             <div className="vitamin-empty">Belum ada vitamin. Unggah CSV vitamin di panel kiri.</div>
           ) : (
-            vitamins.map((v) => {
+            <div className="scroll-box">{vitamins.map((v) => {
               const checked = !!(vitaminChecks[currentDate]?.[v.id]);
               const detailParts = [
                 ...ALL_TRACKED_NUTRIENTS.filter((n) => v[n]).map((n) => `${ALL_TRACKED_META[n].label} ${v[n]}${ALL_TRACKED_META[n].unit}`),
@@ -897,7 +897,7 @@ export default function Dashboard() {
                   <ConfirmButton className="vitamin-remove" title="Hapus vitamin ini" onConfirm={() => removeVitamin(v.id)}><X size={16} /></ConfirmButton>
                 </div>
               );
-            })
+            })}</div>
           )}
         </div>
 
@@ -964,7 +964,7 @@ export default function Dashboard() {
             {todaysMeals.length === 0 ? (
               <div className="meal-list-empty">Belum ada menu tercatat untuk tanggal ini. Unggah CSV atau tambah manual di panel kiri.</div>
             ) : (
-              todaysMeals.map((m) => {
+              <div className="scroll-box">{todaysMeals.map((m) => {
                 const detailParts = [
                   ...ALL_TRACKED_NUTRIENTS.filter((n) => m[n]).map((n) => `${ALL_TRACKED_META[n].label} ${m[n]}${ALL_TRACKED_META[n].unit}`),
                   ...Object.values(m.extra_nutrients || {}).filter((e) => e?.label).map((e) => `${e.label} ${e.value}${e.unit || ""}`),
@@ -981,7 +981,7 @@ export default function Dashboard() {
                     <ConfirmButton className="meal-list-remove" title="Hapus menu ini" onConfirm={() => handleDeleteMeal(m.id)}><X size={15} /></ConfirmButton>
                   </div>
                 );
-              })
+              })}</div>
             )}
           </div>
         )}

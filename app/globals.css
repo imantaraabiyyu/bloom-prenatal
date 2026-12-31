@@ -305,6 +305,19 @@ button, input { font-family: inherit; }
 .hist-table th { color: var(--text-dimmer); font-family: 'IBM Plex Mono', monospace; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; font-weight: 500; }
 .hist-table thead th { position: sticky; top: 0; z-index: 1; background: #1f1422; }
 @media (max-width: 560px) { .hist-table-wrap { max-height: 300px; } }
+
+/* ---------- Scroll box: long lists scroll inside their panel instead of stretching the page ---------- */
+.scroll-box {
+  max-height: 360px; overflow-y: auto; overflow-x: hidden; padding-right: 4px;
+  scrollbar-width: thin; scrollbar-color: rgba(243,237,233,0.22) transparent;
+}
+.scroll-box.tall { max-height: 70vh; max-height: 70dvh; }
+.scroll-box::-webkit-scrollbar { width: 6px; }
+.scroll-box::-webkit-scrollbar-track { background: transparent; }
+.scroll-box::-webkit-scrollbar-thumb { background: rgba(243,237,233,0.22); border-radius: 100px; }
+/* overflow clips the centered bubble at the box's left edge */
+.scroll-box .help-tip-bubble { left: 0; transform: none; }
+@media (max-width: 560px) { .scroll-box { max-height: 300px; } .scroll-box.tall { max-height: 70vh; max-height: 70dvh; } }
 .hist-bar-cell { display: flex; align-items: center; gap: 8px; }
 .hist-bar-track { flex: 1; height: 6px; border-radius: 100px; background: rgba(243,237,233,0.08); overflow: hidden; }
 .hist-bar-fill { height: 100%; border-radius: 100px; }
