@@ -293,6 +293,27 @@ button, input { font-family: inherit; }
 /* ---------- Trend ---------- */
 .trend-note { font-size: 12px; color: var(--text-dimmer); margin: 0 0 14px; }
 .trend-svg-wrap { width: 100%; overflow-x: auto; }
+
+/* ---------- ChartFrame: sticky Y axis + per-column tooltip (components/ChartFrame.js) ---------- */
+.chart-frame { position: relative; display: flex; }
+.chart-frame svg { flex: none; display: block; }
+/* Solid fill so scrolled plot lines slide under the axis; fades out on its right edge */
+.chart-yaxis { position: sticky; left: 0; z-index: 2; background: linear-gradient(to right, #22172a 78%, rgba(34,23,42,0)); }
+.chart-tick { fill: #a591a3; font-size: 10px; }
+.chart-col { fill: transparent; cursor: pointer; outline: none; }
+.chart-col:focus-visible { fill: rgba(224,169,74,0.08); }
+.chart-guide { stroke: rgba(243,237,233,0.35); stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; }
+.chart-point-label { fill: var(--text-dim); font-size: 10px; font-family: 'IBM Plex Mono', monospace; }
+.chart-tooltip {
+  position: absolute; top: 8px; z-index: 3; overflow-y: auto; pointer-events: none;
+  background: #1c1219; border: 1px solid rgba(243,237,233,0.16); border-radius: 10px;
+  padding: 9px 11px; box-shadow: 0 8px 24px rgba(0,0,0,0.45); font-size: 12px; color: var(--text-dim);
+}
+.chart-tooltip-title { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--text); margin-bottom: 6px; }
+.chart-tooltip-row { display: flex; align-items: center; gap: 7px; padding: 2px 0; }
+.chart-tooltip-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.chart-tooltip-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chart-tooltip-value { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--text); white-space: nowrap; }
 .legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; font-size: 12px; color: var(--text-dim); }
 .legend-item { display: flex; align-items: center; gap: 6px; }
 .legend-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
