@@ -7,6 +7,8 @@ import AppNav from "@/components/AppNav";
 import { useMember } from "@/lib/useMember";
 import ConfirmButton from "@/components/ConfirmButton";
 import HelpTip from "@/components/HelpTip";
+import ChartFrame from "@/components/ChartFrame";
+import { formatSigned } from "@/lib/chart";
 import { Home, X, Star, AlertTriangle, Scale, Target, Users, Copy, RefreshCw, UserRound, LayoutGrid, Briefcase, HeartPulse, Baby, Lock } from "lucide-react";
 import { DEFAULT_PROFILE_TAB, profileTabsFor, resolveProfileTab, lockedTabHint } from "@/lib/profileTabs";
 import {
@@ -1237,23 +1239,21 @@ export default function ProfilePage() {
             </div>
           ) : (
             <>
-              <div className="trend-svg-wrap">
-                <svg width={wtw} height={wth} viewBox={`0 0 ${wtw} ${wth}`}>
-                  {wGridTicks.map((v, i) => (
-                    <g key={i}>
-                      <line x1={wpadL} x2={wtw - wpadR} y1={wyPos(v)} y2={wyPos(v)} stroke="rgba(243,237,233,0.08)" strokeWidth="1" />
-                      <text x={wpadL - 8} y={wyPos(v) + 4} textAnchor="end" fill="#a591a3" fontSize="10">{v.toFixed(1)}kg</text>
-                    </g>
-                  ))}
-                  {weightTrendData.map((d, i) => (
-                    <text key={d.date} x={wxPos(i)} y={wth - wpadB + 18} textAnchor="middle" fill="#a591a3" fontSize="10">{d.date}</text>
-                  ))}
-                  {expectedMinPoints && <polyline points={expectedMinPoints} fill="none" stroke="#a591a3" strokeWidth="1.5" strokeDasharray="4 4" opacity="0.6" />}
-                  {expectedMaxPoints && <polyline points={expectedMaxPoints} fill="none" stroke="#a591a3" strokeWidth="1.5" strokeDasharray="4 4" opacity="0.6" />}
-                  <polyline points={weightPoints} fill="none" stroke="#C9A6D0" strokeWidth="2.5" />
-                  {weightTrendData.map((d, i) => <circle key={i} cx={wxPos(i)} cy={wyPos(d.weight)} r="3.5" fill="#C9A6D0" />)}
-                </svg>
-              </div>
+              <ChartFrame width={wtw} height={wth} padL={wpadL} ticks={wGridTicks.map((v) => ({ y: wyPos(v), label: `${v.toFixed(1)}kg` }))}>
+                {wGridTicks.map((v, i) => (
+                  <line key={i} x1={wpadL} x2={wtw - wpadR} y1={wyPos(v)} y2={wyPos(v)} stroke="rgba(243,237,233,0.08)" strokeWidth="1" />
+                ))}
+                {weightTrendData.map((d, i) => (
+                  <text key={d.date} x={wxPos(i)} y={wth - wpadB + 18} textAnchor="middle" fill="#a591a3" fontSize="10">{d.date}</text>
+                ))}
+                {expectedMinPoints && <polyline points={expectedMinPoints} fill="none" stroke="#a591a3" strokeWidth="1.5" strokeDasharray="4 4" opacity="0.6" />}
+                {expectedMaxPoints && <polyline points={expectedMaxPoints} fill="none" stroke="#a591a3" strokeWidth="1.5" strokeDasharray="4 4" opacity="0.6" />}
+                <polyline points={weightPoints} fill="none" stroke="#C9A6D0" strokeWidth="2.5" />
+                {weightTrendData.map((d, i) => <circle key={i} cx={wxPos(i)} cy={wyPos(d.weight)} r="3.5" fill="#C9A6D0" />)}
+                {weightTrendData.map((d, i) => (
+                  <text key={`v${i}`} x={wxPos(i)} y={wyPos(d.weight) - 9} textAnchor="middle" className="chart-point-label">{d.weight.toFixed(1)}</text>
+                ))}
+              </ChartFrame>
               <div className="legend">
                 <div className="legend-item"><span className="legend-dot" style={{ background: "#C9A6D0" }} />Berat badan</div>
                 {canShowGainBand && (
@@ -1277,13 +1277,9 @@ export default function ProfilePage() {
               <p>Belum cukup data untuk melihat peningkatan bulanan.</p>
             </div>
           ) : (
-            <div className="trend-svg-wrap">
-              <svg width={mtw} height={mth} viewBox={`0 0 ${mtw} ${mth}`}>
+            <ChartFrame width={mtw} height={mth} padL={mpadL} ticks={mGridTicks.map((v) => ({ y: myPos(v), label: `${v.toFixed(1)}kg` }))}>
                 {mGridTicks.map((v, i) => (
-                  <g key={i}>
-                    <line x1={mpadL} x2={mtw - mpadR} y1={myPos(v)} y2={myPos(v)} stroke="rgba(243,237,233,0.08)" strokeWidth="1" />
-                    <text x={mpadL - 8} y={myPos(v) + 4} textAnchor="end" fill="#a591a3" fontSize="10">{v.toFixed(1)}kg</text>
-                  </g>
+                  <line key={i} x1={mpadL} x2={mtw - mpadR} y1={myPos(v)} y2={myPos(v)} stroke="rgba(243,237,233,0.08)" strokeWidth="1" />
                 ))}
                 <line x1={mpadL} x2={mtw - mpadR} y1={mZeroY} y2={mZeroY} stroke="#F3EDE9" strokeWidth="1.2" opacity="0.4" />
                 {monthlyGain.map((d, i) => {
@@ -1299,8 +1295,13 @@ export default function ProfilePage() {
                 {monthlyGain.map((d, i) => (
                   <text key={d.month} x={mxCenter(i)} y={mth - mpadB + 18} textAnchor="middle" fill="#a591a3" fontSize="10">{d.month}</text>
                 ))}
-              </svg>
-            </div>
+                {monthlyGain.map((d, i) => (
+                  <text
+                    key={`v${d.month}`} x={mxCenter(i)} textAnchor="middle" className="chart-point-label"
+                    y={d.gainKg >= 0 ? myPos(d.gainKg) - 6 : myPos(d.gainKg) + 13}
+                  >{formatSigned(d.gainKg)} kg</text>
+                ))}
+            </ChartFrame>
           )}
         </div>
       </div>
