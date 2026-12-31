@@ -29,6 +29,7 @@ import {
   expectedGainRangeAtWeek, gainStatusForWeek, GAIN_STATUS_META, computeMonthlyGain,
 } from "@/lib/weight";
 import { isPushSupported, getPushState, subscribeToPush, unsubscribeFromPush } from "@/lib/push";
+import { writePromptPrefs } from "@/lib/notifPrompt";
 
 const GENDER_META = {
   boy: { label: "Laki-laki", color: "#7FA9C7" },
@@ -425,6 +426,7 @@ export default function ProfilePage() {
     setPushBusy(true);
     try {
       await subscribeToPush();
+      writePromptPrefs({ optedOut: false, neverAsk: false, snoozeUntil: 0 });
       setPushSubscribed(true);
       setPushPermission("granted");
     } catch (e) {
@@ -439,6 +441,8 @@ export default function ProfilePage() {
   async function handleDisablePush() {
     setPushError("");
     setPushBusy(true);
+    // Set first so the silent resubscribe never undoes a deliberate turn-off, even if unsubscribe fails midway
+    writePromptPrefs({ optedOut: true });
     try {
       await unsubscribeFromPush();
       setPushSubscribed(false);
