@@ -483,11 +483,13 @@ itu diverifikasi manual lewat `npm run build` + uji coba nyata setelah deploy.
   paling cepat menghabiskan kuota, jadi pantau pemakaiannya kalau sering
   upload video.
 - Transkrip voice note (opsional, butuh `GEMINI_API_KEY`, lihat bagian 5)
-  cuma tersedia saat menulis catatan baru — buka di voice note yang baru
-  direkam, sebelum catatannya disimpan. Belum ada tombol transkrip untuk
-  voice note lama yang sudah tersimpan (termasuk lewat "✏️ Ubah" di bawah —
-  form edit cuma untuk tanggal/mood/teks catatan, lampiran tidak diutak-atik
-  di sana). Rekamannya sendiri (bukan cuma transkripnya) dikirim ke Gemini
+  tersedia untuk voice note yang baru direkam (di form catatan baru maupun
+  form edit, sebelum disimpan) dan untuk voice note lama yang sudah tersimpan
+  — tapi yang terakhir cuma saat entrinya sedang diedit (blok "Transkrip
+  voice note tersimpan" di bawah lampiran). Drafnya ditambahkan ke teks
+  catatan dan ikut tersimpan saat "Simpan perubahan"; transkripnya sendiri
+  tidak disimpan, jadi menekan tombolnya lagi memanggil Gemini ulang.
+  Rekamannya sendiri (bukan cuma transkripnya) dikirim ke Gemini
   untuk dianalisis — beda dari foto di Chat, rekaman voice note memang sudah
   tersimpan di Storage terlepas dari fitur ini.
 - Catatan yang sudah tersimpan bisa diubah lewat "✏️" di riwayat (tanggal,
