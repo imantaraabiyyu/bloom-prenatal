@@ -230,7 +230,7 @@ export default function CareerRadarPage() {
         </div>
       )}
 
-      <div className="career-list" aria-live="polite">
+      <div className="career-list scroll-box tall" aria-live="polite">
         {visible.length === 0 ? (
           <div className="rings-empty career-empty">
             <div style={{ color: "var(--lilac)" }}><Briefcase size={26} /></div>

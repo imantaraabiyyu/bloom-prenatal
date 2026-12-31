@@ -778,7 +778,7 @@ export default function JournalPage() {
           {entries.length === 0 ? (
             <div className="journal-empty">Belum ada catatan. Tulis yang pertama di atas 🌱</div>
           ) : (
-            entries.map((e) => {
+            <div className="scroll-box tall">{entries.map((e) => {
               const m = moodMeta(e.mood);
               const weekTrimester = weekTrimesterLabel(hpht, e.entry_date);
               return (
@@ -855,7 +855,7 @@ export default function JournalPage() {
                   {editingEntryId === e.id && renderSavedVoiceTranscripts(e)}
                 </div>
               );
-            })
+            })}</div>
           )}
         </div>
       </div>
