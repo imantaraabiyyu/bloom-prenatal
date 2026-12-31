@@ -8,7 +8,9 @@ import { useMember } from "@/lib/useMember";
 import ConfirmButton from "@/components/ConfirmButton";
 import MiniCalendar from "@/components/MiniCalendar";
 import HelpTip from "@/components/HelpTip";
-import { MessageCircle, UtensilsCrossed, Pill, Droplet, Sprout, X, Check, AlertTriangle, Footprints } from "lucide-react";
+import ChartFrame from "@/components/ChartFrame";
+import { formatAmount } from "@/lib/chart";
+import { MessageCircle, UtensilsCrossed, Pill, Droplet, Sprout, X, Check, AlertTriangle, Footprints, Trash2 } from "lucide-react";
 import {
   NUTRIENT_META, NUTRIENT_ORDER,
   LIMIT_META, LIMIT_ORDER, ALL_TRACKED_NUTRIENTS, ALL_TRACKED_META,
@@ -470,11 +472,14 @@ export default function Dashboard() {
   // trend geometry
   const trendData = datesWithMeals.map((d) => {
     const t = dayNutrientTotals(d);
-    const out = { date: d };
-    activeNutrients.forEach((n) => { out[n] = effectiveGoals[n].targetValue ? (t[n] || 0) / effectiveGoals[n].targetValue * 100 : 0; });
+    const out = { date: d, raw: {} };
+    activeNutrients.forEach((n) => {
+      out.raw[n] = t[n] || 0;
+      out[n] = effectiveGoals[n].targetValue ? (t[n] || 0) / effectiveGoals[n].targetValue * 100 : 0;
+    });
     return out;
   });
-  const tw = Math.max(560, trendData.length * 90), th = 300;
+  const tw =Math.max(560, trendData.length * 90), th = 300;
   const padL = 40, padR = 16, padT = 16, padB = 34;
   const plotW = tw - padL - padR, plotH = th - padT - padB;
   let maxVal = 100;
@@ -487,8 +492,11 @@ export default function Dashboard() {
   // "batas harian" trend geometry, kept separate: floor + ceiling can't be averaged
   const limitTrendData = datesWithMeals.map((d) => {
     const t = dayNutrientTotals(d);
-    const out = { date: d };
-    activeLimitNutrients.forEach((n) => { out[n] = effectiveGoals[n].targetValue ? (t[n] || 0) / effectiveGoals[n].targetValue * 100 : 0; });
+    const out = { date: d, raw: {} };
+    activeLimitNutrients.forEach((n) => {
+      out.raw[n] = t[n] || 0;
+      out[n] = effectiveGoals[n].targetValue ? (t[n] || 0) / effectiveGoals[n].targetValue * 100 : 0;
+    });
     return out;
   });
   const ltw = Math.max(560, limitTrendData.length * 90), lth = 300;
@@ -500,6 +508,23 @@ export default function Dashboard() {
   const lxPos = (i) => lpadL + (limitTrendData.length === 1 ? lplotW / 2 : (i / (limitTrendData.length - 1)) * lplotW);
   const lyPos = (v) => lpadT + lplotH - (v / lmaxVal) * lplotH;
   const lgridTicks = [0, 25, 50, 75, 100, 125].filter((v) => v <= lmaxVal);
+
+  // Tooltip for one trend day: % of target plus the actual amount, per nutrient line
+  function trendTooltip(day, keys) {
+    return {
+      title: day.date,
+      rows: keys.map((n) => {
+        const goal = effectiveGoals[n];
+        const unit = goal.unit || ALL_TRACKED_META[n]?.unit || "";
+        return {
+          key: n,
+          color: ALL_TRACKED_META[n].color,
+          label: goal.label,
+          value: `${Math.round(day[n])}% · ${formatAmount(day.raw[n])} / ${formatAmount(goal.targetValue)} ${unit}`.trim(),
+        };
+      }),
+    };
+  }
 
   return (
     <div className="wrap">
@@ -881,7 +906,7 @@ export default function Dashboard() {
           {vitamins.length === 0 ? (
             <div className="vitamin-empty">Belum ada vitamin. Unggah CSV vitamin di panel kiri.</div>
           ) : (
-            vitamins.map((v) => {
+            <div className="scroll-box">{vitamins.map((v) => {
               const checked = !!(vitaminChecks[currentDate]?.[v.id]);
               const detailParts = [
                 ...ALL_TRACKED_NUTRIENTS.filter((n) => v[n]).map((n) => `${ALL_TRACKED_META[n].label} ${v[n]}${ALL_TRACKED_META[n].unit}`),
@@ -894,10 +919,10 @@ export default function Dashboard() {
                     <div className="vitamin-name">{v.name}</div>
                     <div className="vitamin-detail">{detailParts.join(" · ") || "tanpa data gizi"}</div>
                   </div>
-                  <ConfirmButton className="vitamin-remove" title="Hapus vitamin ini" onConfirm={() => removeVitamin(v.id)}><X size={16} /></ConfirmButton>
+                  <ConfirmButton className="action-btn danger" title="Hapus vitamin ini" note={`"${v.name}" dihapus dari daftar vitaminmu.`} onConfirm={() => removeVitamin(v.id)}><Trash2 size={13} /> Hapus</ConfirmButton>
                 </div>
               );
-            })
+            })}</div>
           )}
         </div>
 
@@ -964,7 +989,7 @@ export default function Dashboard() {
             {todaysMeals.length === 0 ? (
               <div className="meal-list-empty">Belum ada menu tercatat untuk tanggal ini. Unggah CSV atau tambah manual di panel kiri.</div>
             ) : (
-              todaysMeals.map((m) => {
+              <div className="scroll-box">{todaysMeals.map((m) => {
                 const detailParts = [
                   ...ALL_TRACKED_NUTRIENTS.filter((n) => m[n]).map((n) => `${ALL_TRACKED_META[n].label} ${m[n]}${ALL_TRACKED_META[n].unit}`),
                   ...Object.values(m.extra_nutrients || {}).filter((e) => e?.label).map((e) => `${e.label} ${e.value}${e.unit || ""}`),
@@ -978,10 +1003,10 @@ export default function Dashboard() {
                       </div>
                       <div className="meal-list-detail">{detailParts.join(" · ") || "tanpa data gizi"}</div>
                     </div>
-                    <ConfirmButton className="meal-list-remove" title="Hapus menu ini" onConfirm={() => handleDeleteMeal(m.id)}><X size={15} /></ConfirmButton>
+                    <ConfirmButton className="action-btn danger" title="Hapus menu ini" note={`"${m.meal || "Tanpa nama"}" dihapus dari catatan tanggal ini.`} onConfirm={() => handleDeleteMeal(m.id)}><Trash2 size={13} /> Hapus</ConfirmButton>
                   </div>
                 );
-              })
+              })}</div>
             )}
           </div>
         )}
@@ -1020,31 +1045,35 @@ export default function Dashboard() {
                 Setiap garis menunjukkan % dari target harian — garis putus-putus di 100% berarti "tercukupi penuh".
               </HelpTip>
             </h3>
-            <div className="trend-svg-wrap">
-              <svg width={tw} height={th} viewBox={`0 0 ${tw} ${th}`}>
-                {gridTicks.map((v) => (
-                  <g key={v}>
-                    <line x1={padL} x2={tw - padR} y1={yPos(v)} y2={yPos(v)} stroke="rgba(243,237,233,0.08)" strokeWidth="1" />
-                    <text x={padL - 8} y={yPos(v) + 4} textAnchor="end" fill="#a591a3" fontSize="10">{v}%</text>
-                  </g>
-                ))}
-                <line x1={padL} x2={tw - padR} y1={yPos(100)} y2={yPos(100)} stroke="#F3EDE9" strokeWidth="1.2" strokeDasharray="4 4" opacity="0.4" />
-                {trendData.map((d, i) => (
-                  <text key={d.date} x={xPos(i)} y={th - padB + 18} textAnchor="middle" fill="#a591a3" fontSize="10">{d.date}</text>
-                ))}
-                {activeNutrients.map((n) => {
-                  // ALL_TRACKED_META: a flipped-to-min key may be missing from NUTRIENT_META
-                  const meta = ALL_TRACKED_META[n];
-                  const points = trendData.map((d, i) => `${xPos(i)},${yPos(d[n])}`).join(" ");
-                  return (
-                    <g key={n}>
-                      <polyline points={points} fill="none" stroke={meta.color} strokeWidth="2" />
-                      {trendData.map((d, i) => <circle key={i} cx={xPos(i)} cy={yPos(d[n])} r="3" fill={meta.color} />)}
-                    </g>
-                  );
-                })}
-              </svg>
-            </div>
+            <ChartFrame
+              width={tw} height={th} padL={padL} plotTop={padT} plotBottom={th - padB}
+              ticks={gridTicks.map((v) => ({ y: yPos(v), label: `${v}%` }))}
+              columns={trendData.map((_, i) => xPos(i))}
+              renderTooltip={(i) => trendTooltip(trendData[i], activeNutrients)}
+            >
+              {(active) => (
+                <>
+                  {gridTicks.map((v) => (
+                    <line key={v} x1={padL} x2={tw - padR} y1={yPos(v)} y2={yPos(v)} stroke="rgba(243,237,233,0.08)" strokeWidth="1" />
+                  ))}
+                  <line x1={padL} x2={tw - padR} y1={yPos(100)} y2={yPos(100)} stroke="#F3EDE9" strokeWidth="1.2" strokeDasharray="4 4" opacity="0.4" />
+                  {trendData.map((d, i) => (
+                    <text key={d.date} x={xPos(i)} y={th - padB + 18} textAnchor="middle" fill="#a591a3" fontSize="10">{d.date}</text>
+                  ))}
+                  {activeNutrients.map((n) => {
+                    // ALL_TRACKED_META: a flipped-to-min key may be missing from NUTRIENT_META
+                    const meta = ALL_TRACKED_META[n];
+                    const points = trendData.map((d, i) => `${xPos(i)},${yPos(d[n])}`).join(" ");
+                    return (
+                      <g key={n}>
+                        <polyline points={points} fill="none" stroke={meta.color} strokeWidth="2" />
+                        {trendData.map((d, i) => <circle key={i} cx={xPos(i)} cy={yPos(d[n])} r={active === i ? 5 : 3} fill={meta.color} />)}
+                      </g>
+                    );
+                  })}
+                </>
+              )}
+            </ChartFrame>
             <div className="legend">
               {activeNutrients.map((n) => (
                 <div className="legend-item" key={n}><span className="legend-dot" style={{ background: ALL_TRACKED_META[n].color }} />{effectiveGoals[n].label}</div>
@@ -1092,31 +1121,35 @@ export default function Dashboard() {
                 di BAWAH garis putus-putus, bukan di atasnya.
               </HelpTip>
             </h3>
-            <div className="trend-svg-wrap">
-              <svg width={ltw} height={lth} viewBox={`0 0 ${ltw} ${lth}`}>
-                {lgridTicks.map((v) => (
-                  <g key={v}>
-                    <line x1={lpadL} x2={ltw - lpadR} y1={lyPos(v)} y2={lyPos(v)} stroke="rgba(243,237,233,0.08)" strokeWidth="1" />
-                    <text x={lpadL - 8} y={lyPos(v) + 4} textAnchor="end" fill="#a591a3" fontSize="10">{v}%</text>
-                  </g>
-                ))}
-                <line x1={lpadL} x2={ltw - lpadR} y1={lyPos(100)} y2={lyPos(100)} stroke="#F3EDE9" strokeWidth="1.2" strokeDasharray="4 4" opacity="0.4" />
-                {limitTrendData.map((d, i) => (
-                  <text key={d.date} x={lxPos(i)} y={lth - lpadB + 18} textAnchor="middle" fill="#a591a3" fontSize="10">{d.date}</text>
-                ))}
-                {activeLimitNutrients.map((n) => {
-                  // ALL_TRACKED_META: a flipped-to-max key may be missing from LIMIT_META
-                  const meta = ALL_TRACKED_META[n];
-                  const points = limitTrendData.map((d, i) => `${lxPos(i)},${lyPos(d[n])}`).join(" ");
-                  return (
-                    <g key={n}>
-                      <polyline points={points} fill="none" stroke={meta.color} strokeWidth="2" />
-                      {limitTrendData.map((d, i) => <circle key={i} cx={lxPos(i)} cy={lyPos(d[n])} r="3" fill={meta.color} />)}
-                    </g>
-                  );
-                })}
-              </svg>
-            </div>
+            <ChartFrame
+              width={ltw} height={lth} padL={lpadL} plotTop={lpadT} plotBottom={lth - lpadB}
+              ticks={lgridTicks.map((v) => ({ y: lyPos(v), label: `${v}%` }))}
+              columns={limitTrendData.map((_, i) => lxPos(i))}
+              renderTooltip={(i) => trendTooltip(limitTrendData[i], activeLimitNutrients)}
+            >
+              {(active) => (
+                <>
+                  {lgridTicks.map((v) => (
+                    <line key={v} x1={lpadL} x2={ltw - lpadR} y1={lyPos(v)} y2={lyPos(v)} stroke="rgba(243,237,233,0.08)" strokeWidth="1" />
+                  ))}
+                  <line x1={lpadL} x2={ltw - lpadR} y1={lyPos(100)} y2={lyPos(100)} stroke="#F3EDE9" strokeWidth="1.2" strokeDasharray="4 4" opacity="0.4" />
+                  {limitTrendData.map((d, i) => (
+                    <text key={d.date} x={lxPos(i)} y={lth - lpadB + 18} textAnchor="middle" fill="#a591a3" fontSize="10">{d.date}</text>
+                  ))}
+                  {activeLimitNutrients.map((n) => {
+                    // ALL_TRACKED_META: a flipped-to-max key may be missing from LIMIT_META
+                    const meta = ALL_TRACKED_META[n];
+                    const points = limitTrendData.map((d, i) => `${lxPos(i)},${lyPos(d[n])}`).join(" ");
+                    return (
+                      <g key={n}>
+                        <polyline points={points} fill="none" stroke={meta.color} strokeWidth="2" />
+                        {limitTrendData.map((d, i) => <circle key={i} cx={lxPos(i)} cy={lyPos(d[n])} r={active === i ? 5 : 3} fill={meta.color} />)}
+                      </g>
+                    );
+                  })}
+                </>
+              )}
+            </ChartFrame>
             <div className="legend">
               {activeLimitNutrients.map((n) => (
                 <div className="legend-item" key={n}><span className="legend-dot" style={{ background: ALL_TRACKED_META[n].color }} />{effectiveGoals[n].label}</div>

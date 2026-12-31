@@ -7,7 +7,9 @@ import AppNav from "@/components/AppNav";
 import { useMember } from "@/lib/useMember";
 import ConfirmButton from "@/components/ConfirmButton";
 import HelpTip from "@/components/HelpTip";
-import { Home, X, Star, AlertTriangle, Scale, Target, Users, Copy, RefreshCw, UserRound, LayoutGrid, Briefcase, HeartPulse, Baby, Lock } from "lucide-react";
+import ChartFrame from "@/components/ChartFrame";
+import { formatSigned } from "@/lib/chart";
+import { Home, Star, AlertTriangle, Scale, Target, Users, Copy, RefreshCw, UserRound, LayoutGrid, Briefcase, HeartPulse, Baby, Lock, Trash2, UserMinus } from "lucide-react";
 import { DEFAULT_PROFILE_TAB, profileTabsFor, resolveProfileTab, lockedTabHint } from "@/lib/profileTabs";
 import {
   todayISO, ALL_TRACKED_NUTRIENTS,
@@ -781,7 +783,7 @@ export default function ProfilePage() {
               <button className="btn-ghost" onClick={copyInviteCode}><Copy size={13} /> {codeCopied ? "Tersalin" : "Salin"}</button>
               {member.isOwner && (
                 <ConfirmButton className="btn-ghost" onConfirm={regenerateCode} confirmLabel="Ya, buat baru"
-                  note="Kode lama tidak bisa dipakai lagi.">
+                  confirmTitle="Buat kode undangan baru?" note="Kode lama tidak bisa dipakai lagi.">
                   <RefreshCw size={13} /> Kode baru
                 </ConfirmButton>
               )}
@@ -800,9 +802,10 @@ export default function ProfilePage() {
                   </div>
                 </div>
                 {member.isOwner && !m.is_me && (
-                  <ConfirmButton className="babyname-remove" title="Keluarkan dari keluarga"
+                  <ConfirmButton className="action-btn danger" title="Keluarkan dari keluarga"
+                    confirmTitle={`Keluarkan ${m.name || m.email} dari keluarga?`}
                     confirmLabel="Ya, keluarkan" onConfirm={() => removeMember(m.user_id)}>
-                    <X size={15} />
+                    <UserMinus size={13} /> Keluarkan
                   </ConfirmButton>
                 )}
               </div>
@@ -811,6 +814,7 @@ export default function ProfilePage() {
           {familyError && <div className="error-box"><AlertTriangle size={13} /> {familyError}</div>}
           <div className="manual-form-actions" style={{ marginTop: 12 }}>
             <ConfirmButton className="manual-form-cancel" onConfirm={leaveFamily} confirmLabel="Ya, keluar"
+              confirmTitle="Keluar dari keluarga ini?"
               note={member.isOwner && roster.length > 1 ? "Kepemilikan pindah ke anggota terlama." : "Datamu tetap tersimpan."}>
               Keluar dari keluarga
             </ConfirmButton>
@@ -942,6 +946,7 @@ export default function ProfilePage() {
             <div className="manual-form-actions">
               {modeDraft !== mode ? (
                 <ConfirmButton className="manual-form-save" onConfirm={saveMode} confirmLabel={`Ya, ganti ke ${MODE_LABEL[modeDraft]}`}
+                  confirmTitle={`Ganti ke mode ${MODE_LABEL[modeDraft]}?`}
                   note="Target nutrisi tetap akan disetel ulang.">
                   {modeSaving ? "Menyimpan…" : `Ganti ke mode ${MODE_LABEL[modeDraft]}`}
                 </ConfirmButton>
@@ -1018,7 +1023,7 @@ export default function ProfilePage() {
               atau isi manual di bawah.
             </p>
           ) : (
-            <div className="goal-list">
+            <div className="goal-list scroll-box">
               {customGoalRows.map((row) => {
                 const key = row.nutrient_key;
                 const draft = goalDraftFor(key);
@@ -1052,8 +1057,8 @@ export default function ProfilePage() {
                           {goalSaving[key] ? "…" : "Simpan"}
                         </button>
                       )}
-                      <ConfirmButton className="goal-remove" title="Hapus nutrisi kustom ini" onConfirm={() => handleDeleteCustomGoal(key, row.id)}>
-                        <X size={14} />
+                      <ConfirmButton className="action-btn danger" title="Hapus nutrisi kustom ini" note={`Target "${current.label}" dihapus.`} onConfirm={() => handleDeleteCustomGoal(key, row.id)}>
+                        <Trash2 size={13} /> Hapus
                       </ConfirmButton>
                     </div>
                     {goalErrors[key] && <div className="error-box"><AlertTriangle size={13} /> {goalErrors[key]}</div>}
@@ -1161,7 +1166,9 @@ export default function ProfilePage() {
 
           {latestWeightRow && !weightFormOpen && (
             <div className="manual-form-actions" style={{ marginTop: 10 }}>
-              <ConfirmButton onConfirm={() => handleDeleteWeight(latestWeightRow.id)}>Hapus catatan terakhir</ConfirmButton>
+              <ConfirmButton className="action-btn danger" title="Hapus catatan berat terakhir"
+                note={`${latestWeightRow.weight_kg} kg (${latestWeightRow.date}) dihapus.`}
+                onConfirm={() => handleDeleteWeight(latestWeightRow.id)}><Trash2 size={13} /> Hapus catatan terakhir</ConfirmButton>
             </div>
           )}
 
@@ -1237,23 +1244,21 @@ export default function ProfilePage() {
             </div>
           ) : (
             <>
-              <div className="trend-svg-wrap">
-                <svg width={wtw} height={wth} viewBox={`0 0 ${wtw} ${wth}`}>
-                  {wGridTicks.map((v, i) => (
-                    <g key={i}>
-                      <line x1={wpadL} x2={wtw - wpadR} y1={wyPos(v)} y2={wyPos(v)} stroke="rgba(243,237,233,0.08)" strokeWidth="1" />
-                      <text x={wpadL - 8} y={wyPos(v) + 4} textAnchor="end" fill="#a591a3" fontSize="10">{v.toFixed(1)}kg</text>
-                    </g>
-                  ))}
-                  {weightTrendData.map((d, i) => (
-                    <text key={d.date} x={wxPos(i)} y={wth - wpadB + 18} textAnchor="middle" fill="#a591a3" fontSize="10">{d.date}</text>
-                  ))}
-                  {expectedMinPoints && <polyline points={expectedMinPoints} fill="none" stroke="#a591a3" strokeWidth="1.5" strokeDasharray="4 4" opacity="0.6" />}
-                  {expectedMaxPoints && <polyline points={expectedMaxPoints} fill="none" stroke="#a591a3" strokeWidth="1.5" strokeDasharray="4 4" opacity="0.6" />}
-                  <polyline points={weightPoints} fill="none" stroke="#C9A6D0" strokeWidth="2.5" />
-                  {weightTrendData.map((d, i) => <circle key={i} cx={wxPos(i)} cy={wyPos(d.weight)} r="3.5" fill="#C9A6D0" />)}
-                </svg>
-              </div>
+              <ChartFrame width={wtw} height={wth} padL={wpadL} ticks={wGridTicks.map((v) => ({ y: wyPos(v), label: `${v.toFixed(1)}kg` }))}>
+                {wGridTicks.map((v, i) => (
+                  <line key={i} x1={wpadL} x2={wtw - wpadR} y1={wyPos(v)} y2={wyPos(v)} stroke="rgba(243,237,233,0.08)" strokeWidth="1" />
+                ))}
+                {weightTrendData.map((d, i) => (
+                  <text key={d.date} x={wxPos(i)} y={wth - wpadB + 18} textAnchor="middle" fill="#a591a3" fontSize="10">{d.date}</text>
+                ))}
+                {expectedMinPoints && <polyline points={expectedMinPoints} fill="none" stroke="#a591a3" strokeWidth="1.5" strokeDasharray="4 4" opacity="0.6" />}
+                {expectedMaxPoints && <polyline points={expectedMaxPoints} fill="none" stroke="#a591a3" strokeWidth="1.5" strokeDasharray="4 4" opacity="0.6" />}
+                <polyline points={weightPoints} fill="none" stroke="#C9A6D0" strokeWidth="2.5" />
+                {weightTrendData.map((d, i) => <circle key={i} cx={wxPos(i)} cy={wyPos(d.weight)} r="3.5" fill="#C9A6D0" />)}
+                {weightTrendData.map((d, i) => (
+                  <text key={`v${i}`} x={wxPos(i)} y={wyPos(d.weight) - 9} textAnchor="middle" className="chart-point-label">{d.weight.toFixed(1)}</text>
+                ))}
+              </ChartFrame>
               <div className="legend">
                 <div className="legend-item"><span className="legend-dot" style={{ background: "#C9A6D0" }} />Berat badan</div>
                 {canShowGainBand && (
@@ -1277,13 +1282,9 @@ export default function ProfilePage() {
               <p>Belum cukup data untuk melihat peningkatan bulanan.</p>
             </div>
           ) : (
-            <div className="trend-svg-wrap">
-              <svg width={mtw} height={mth} viewBox={`0 0 ${mtw} ${mth}`}>
+            <ChartFrame width={mtw} height={mth} padL={mpadL} ticks={mGridTicks.map((v) => ({ y: myPos(v), label: `${v.toFixed(1)}kg` }))}>
                 {mGridTicks.map((v, i) => (
-                  <g key={i}>
-                    <line x1={mpadL} x2={mtw - mpadR} y1={myPos(v)} y2={myPos(v)} stroke="rgba(243,237,233,0.08)" strokeWidth="1" />
-                    <text x={mpadL - 8} y={myPos(v) + 4} textAnchor="end" fill="#a591a3" fontSize="10">{v.toFixed(1)}kg</text>
-                  </g>
+                  <line key={i} x1={mpadL} x2={mtw - mpadR} y1={myPos(v)} y2={myPos(v)} stroke="rgba(243,237,233,0.08)" strokeWidth="1" />
                 ))}
                 <line x1={mpadL} x2={mtw - mpadR} y1={mZeroY} y2={mZeroY} stroke="#F3EDE9" strokeWidth="1.2" opacity="0.4" />
                 {monthlyGain.map((d, i) => {
@@ -1299,8 +1300,13 @@ export default function ProfilePage() {
                 {monthlyGain.map((d, i) => (
                   <text key={d.month} x={mxCenter(i)} y={mth - mpadB + 18} textAnchor="middle" fill="#a591a3" fontSize="10">{d.month}</text>
                 ))}
-              </svg>
-            </div>
+                {monthlyGain.map((d, i) => (
+                  <text
+                    key={`v${d.month}`} x={mxCenter(i)} textAnchor="middle" className="chart-point-label"
+                    y={d.gainKg >= 0 ? myPos(d.gainKg) - 6 : myPos(d.gainKg) + 13}
+                  >{formatSigned(d.gainKg)} kg</text>
+                ))}
+            </ChartFrame>
           )}
         </div>
       </div>
@@ -1468,7 +1474,7 @@ export default function ProfilePage() {
               {names.length === 0 ? "Belum ada calon nama. Tambahkan yang pertama di atas 🌱" : "Tidak ada nama di kategori ini."}
             </div>
           ) : (
-            filtered.map((n) => {
+            <div className="scroll-box">{filtered.map((n) => {
               const g = GENDER_META[n.gender];
               return (
                 <div className="babyname-row" key={n.id}>
@@ -1486,10 +1492,10 @@ export default function ProfilePage() {
                     </div>
                     {n.note && <div className="babyname-note">{n.note}</div>}
                   </div>
-                  <ConfirmButton className="babyname-remove" title="Hapus nama ini" onConfirm={() => handleDelete(n.id)}><X size={15} /></ConfirmButton>
+                  <ConfirmButton className="action-btn danger" title="Hapus nama ini" confirmTitle={`Hapus "${n.name}" dari daftar?`} onConfirm={() => handleDelete(n.id)}><Trash2 size={13} /> Hapus</ConfirmButton>
                 </div>
               );
-            })
+            })}</div>
           )}
         </div>
       </div>

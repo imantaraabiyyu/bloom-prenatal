@@ -381,8 +381,12 @@ components/
   VoicePlayer.js         → player voice note jurnal: waveform dari audio asli (di-decode saat
                             terlihat, di-cache per URL), seek, kecepatan 1x/1.5x/2x, satu yang
                             berputar di satu waktu
-  ConfirmButton.js       → tombol hapus dengan konfirmasi inline "[Ya, hapus] [Batal]"
-                            (dipakai semua tombol ✕ hapus di seluruh app, ganti native confirm())
+  ChartFrame.js          → pembungkus grafik SVG yang bisa di-scroll: sumbu Y sticky + tooltip
+                            per kolom tanggal (dipakai grafik tren Dashboard & grafik berat Profil)
+  ConfirmButton.js       → tombol + modal konfirmasi (portal ke <body>): judul pertanyaan, catatan,
+                            [Batal] [aksi]; merah untuk hapus/keluar, amber untuk lainnya
+                            (dipakai semua konfirmasi di app, ganti native confirm()). Tombol hapus/
+                            ubah memakai pill berlabel .action-btn.danger / .action-btn.edit
   ServiceWorkerRegister.js → daftarkan public/sw.js sekali saat app dimuat (dirender dari
                               app/layout.js)
 lib/
@@ -409,6 +413,10 @@ lib/
   journal.js             → daftar mood + konstanta lampiran jurnal (limit ukuran/jumlah file)
   voicePlayer.js         → logika murni VoicePlayer: puncak waveform, format waktu, siklus
                             kecepatan, posisi seek, durasi (webm sering lapor Infinity)
+  chart.js               → logika murni grafik: tick "bagus", format angka bertanda/ringkas,
+                            posisi tooltip
+  confirm.js             → logika murni modal ConfirmButton: judul pertanyaan + nada tombol
+                            (danger untuk hapus/keluar, primary untuk lainnya)
   gemini.js              → semua panggilan ke Gemini API: chat, transkrip voice note jurnal,
                             dan kalimat variasi pengingat push (nudge/fakta gizi)
   push.js                → helper client-side: minta izin notifikasi, subscribe/unsubscribe
@@ -497,9 +505,10 @@ itu diverifikasi manual lewat `npm run build` + uji coba nyata setelah deploy.
   Rekamannya sendiri (bukan cuma transkripnya) dikirim ke Gemini
   untuk dianalisis — beda dari foto di Chat, rekaman voice note memang sudah
   tersimpan di Storage terlepas dari fitur ini.
-- Catatan yang sudah tersimpan bisa diubah lewat "✏️" di riwayat (tanggal,
-  mood, teks catatan) — lampiran (foto/video/voice note) tetap cuma bisa
-  dihapus, belum ada fitur menambah lampiran baru ke catatan yang sudah ada.
+- Catatan yang sudah tersimpan bisa diubah lewat tombol "Ubah" di riwayat
+  (tanggal, mood, teks catatan, plus menambah foto/video/voice note baru).
+  Lampiran yang sudah tersimpan cuma bisa dihapus dari form edit itu (tombol
+  ✕ di pojok lampiran baru muncul setelah klik "Ubah"), lewat modal konfirmasi.
 - Chat gizi AI (opsional, lihat bagian 5 di atas) adalah obrolan bebas — bisa
   dipakai untuk ngobrol/tanya-tanya biasa, dan Gemini sendiri yang menentukan
   kapan suatu pesan (teks dan/atau foto) itu cerita soal makanan/minuman yang

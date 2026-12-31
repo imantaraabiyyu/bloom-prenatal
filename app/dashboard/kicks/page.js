@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import AppNav from "@/components/AppNav";
 import ConfirmButton from "@/components/ConfirmButton";
+import { niceTicks } from "@/lib/chart";
 import { useMember } from "@/lib/useMember";
 import { todayISO } from "@/lib/nutrition";
 import { computeGestationalAge, formatDateID } from "@/lib/pregnancy";
@@ -288,6 +289,7 @@ export default function KickCounterPage() {
               <Undo2 size={14} /> Batalkan tap terakhir
             </button>
             <ConfirmButton className="manual-form-cancel" confirmLabel="Ya, selesai"
+              confirmTitle="Selesaikan sesi sekarang?"
               note={kicks < KICK_GOAL ? `Baru ${kicks} gerakan.` : undefined}
               onConfirm={() => finish(active, "manual")}>
               <Square size={13} /> Selesai
@@ -344,20 +346,30 @@ export default function KickCounterPage() {
           aria-label={`Total gerakan per hari: ${series.map((d) => `${d.date} ${d.kicks}`).join(", ")}`}>
           {(() => {
             const top = 18; const bottom = 122; const h = bottom - top;
-            const goalY = bottom - (KICK_GOAL / maxBar) * h;
+            // Scale to the top tick so gridlines, bars and the goal line share one axis
+            const ticks = niceTicks(maxBar);
+            const scaleMax = ticks[ticks.length - 1];
+            const yFor = (v) => bottom - (v / scaleMax) * h;
+            const goalY = yFor(KICK_GOAL);
             return (
               <>
-                <line x1="8" x2="312" y1={goalY} y2={goalY} className="kick-chart-goal" />
+                {ticks.map((t) => (
+                  <g key={t}>
+                    <line x1="26" x2="312" y1={yFor(t)} y2={yFor(t)} className="kick-chart-grid" />
+                    <text x="20" y={yFor(t) + 3.5} textAnchor="end" className="kick-chart-tick">{t}</text>
+                  </g>
+                ))}
+                <line x1="26" x2="312" y1={goalY} y2={goalY} className="kick-chart-goal" />
                 <text x="312" y={goalY - 4} textAnchor="end" className="kick-chart-goal-label">target {KICK_GOAL}</text>
                 {series.map((d, i) => {
-                  const x = 14 + i * 43;
-                  const bh = d.kicks ? Math.max(4, (d.kicks / maxBar) * h) : 0;
+                  const x = 30 + i * 40;
+                  const bh = d.kicks ? Math.max(4, (d.kicks / scaleMax) * h) : 0;
                   const isToday = d.date === today;
                   return (
                     <g key={d.date}>
-                      {d.kicks > 0 && <rect x={x} y={bottom - bh} width="30" height={bh} rx="6" className={`kick-bar ${d.met ? "met" : ""}`} />}
-                      {d.kicks > 0 && <text x={x + 15} y={bottom - bh - 5} textAnchor="middle" className="kick-bar-val">{d.kicks}</text>}
-                      <text x={x + 15} y="142" textAnchor="middle" className={`kick-bar-day ${isToday ? "today" : ""}`}>
+                      {d.kicks > 0 && <rect x={x} y={bottom - bh} width="28" height={bh} rx="6" className={`kick-bar ${d.met ? "met" : ""}`} />}
+                      {d.kicks > 0 && <text x={x + 14} y={bottom - bh - 5} textAnchor="middle" className="kick-bar-val">{d.kicks}</text>}
+                      <text x={x + 14} y="142" textAnchor="middle" className={`kick-bar-day ${isToday ? "today" : ""}`}>
                         {isToday ? "Hari ini" : new Date(d.date + "T00:00:00").toLocaleDateString("id-ID", { weekday: "short" })}
                       </text>
                     </g>
@@ -375,7 +387,7 @@ export default function KickCounterPage() {
         {history.length === 0 ? (
           <p className="kick-empty">{loading ? "Memuat…" : "Belum ada sesi. Hasil hitunganmu akan muncul di sini."}</p>
         ) : (
-          <ul className="kick-list">
+          <ul className="kick-list scroll-box">
             {history.map((s) => {
               const sum = sessionSummary(s, now);
               return (
@@ -394,8 +406,8 @@ export default function KickCounterPage() {
                       onBlur={() => saveNote(s.id)} />
                     {noteSaved[s.id] && <span className="kick-saved">{noteSaved[s.id]}</span>}
                   </div>
-                  <ConfirmButton className="kick-row-del" title="Hapus sesi" onConfirm={() => remove(s.id)}>
-                    <Trash2 size={14} />
+                  <ConfirmButton className="action-btn danger" title="Hapus sesi ini" note="Hitungan sesi ini dihapus dari riwayat." onConfirm={() => remove(s.id)}>
+                    <Trash2 size={13} /> Hapus
                   </ConfirmButton>
                 </li>
               );

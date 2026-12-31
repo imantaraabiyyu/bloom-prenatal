@@ -230,7 +230,7 @@ export default function CareerRadarPage() {
         </div>
       )}
 
-      <div className="career-list" aria-live="polite">
+      <div className="career-list scroll-box tall" aria-live="polite">
         {visible.length === 0 ? (
           <div className="rings-empty career-empty">
             <div style={{ color: "var(--lilac)" }}><Briefcase size={26} /></div>
@@ -277,7 +277,7 @@ export default function CareerRadarPage() {
                     {CAREER_STATUSES.map((x) => <option key={x} value={x}>{CAREER_STATUS_LABEL[x]}</option>)}
                   </select>
                   {s !== "dismissed" && (
-                    <ConfirmButton className="manual-form-cancel" confirmLabel="Ya, abaikan" onConfirm={() => patchItem(item.id, { status: "dismissed" })}>
+                    <ConfirmButton className="manual-form-cancel" confirmLabel="Ya, abaikan" confirmTitle="Abaikan peluang ini?" note={item.title} onConfirm={() => patchItem(item.id, { status: "dismissed" })}>
                       Abaikan
                     </ConfirmButton>
                   )}

@@ -293,6 +293,27 @@ button, input { font-family: inherit; }
 /* ---------- Trend ---------- */
 .trend-note { font-size: 12px; color: var(--text-dimmer); margin: 0 0 14px; }
 .trend-svg-wrap { width: 100%; overflow-x: auto; }
+
+/* ---------- ChartFrame: sticky Y axis + per-column tooltip (components/ChartFrame.js) ---------- */
+.chart-frame { position: relative; display: flex; }
+.chart-frame svg { flex: none; display: block; }
+/* Solid fill so scrolled plot lines slide under the axis; fades out on its right edge */
+.chart-yaxis { position: sticky; left: 0; z-index: 2; background: linear-gradient(to right, #22172a 78%, rgba(34,23,42,0)); }
+.chart-tick { fill: #a591a3; font-size: 10px; }
+.chart-col { fill: transparent; cursor: pointer; outline: none; }
+.chart-col:focus-visible { fill: rgba(224,169,74,0.08); }
+.chart-guide { stroke: rgba(243,237,233,0.35); stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; }
+.chart-point-label { fill: var(--text-dim); font-size: 10px; font-family: 'IBM Plex Mono', monospace; }
+.chart-tooltip {
+  position: absolute; top: 8px; z-index: 3; overflow-y: auto; pointer-events: none;
+  background: #1c1219; border: 1px solid rgba(243,237,233,0.16); border-radius: 10px;
+  padding: 9px 11px; box-shadow: 0 8px 24px rgba(0,0,0,0.45); font-size: 12px; color: var(--text-dim);
+}
+.chart-tooltip-title { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--text); margin-bottom: 6px; }
+.chart-tooltip-row { display: flex; align-items: center; gap: 7px; padding: 2px 0; }
+.chart-tooltip-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.chart-tooltip-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chart-tooltip-value { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--text); white-space: nowrap; }
 .legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; font-size: 12px; color: var(--text-dim); }
 .legend-item { display: flex; align-items: center; gap: 6px; }
 .legend-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
@@ -305,6 +326,19 @@ button, input { font-family: inherit; }
 .hist-table th { color: var(--text-dimmer); font-family: 'IBM Plex Mono', monospace; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; font-weight: 500; }
 .hist-table thead th { position: sticky; top: 0; z-index: 1; background: #1f1422; }
 @media (max-width: 560px) { .hist-table-wrap { max-height: 300px; } }
+
+/* ---------- Scroll box: long lists scroll inside their panel instead of stretching the page ---------- */
+.scroll-box {
+  max-height: 360px; overflow-y: auto; overflow-x: hidden; padding-right: 4px;
+  scrollbar-width: thin; scrollbar-color: rgba(243,237,233,0.22) transparent;
+}
+.scroll-box.tall { max-height: 70vh; max-height: 70dvh; }
+.scroll-box::-webkit-scrollbar { width: 6px; }
+.scroll-box::-webkit-scrollbar-track { background: transparent; }
+.scroll-box::-webkit-scrollbar-thumb { background: rgba(243,237,233,0.22); border-radius: 100px; }
+/* overflow clips the centered bubble at the box's left edge */
+.scroll-box .help-tip-bubble { left: 0; transform: none; }
+@media (max-width: 560px) { .scroll-box { max-height: 300px; } .scroll-box.tall { max-height: 70vh; max-height: 70dvh; } }
 .hist-bar-cell { display: flex; align-items: center; gap: 8px; }
 .hist-bar-track { flex: 1; height: 6px; border-radius: 100px; background: rgba(243,237,233,0.08); overflow: hidden; }
 .hist-bar-fill { height: 100%; border-radius: 100px; }
@@ -329,7 +363,7 @@ button, input { font-family: inherit; }
 .journal-entry-date { font-family: 'IBM Plex Mono', monospace; font-size: 11.5px; color: var(--text-dimmer); }
 .journal-entry-week { font-size: 11.5px; color: var(--text-faint); }
 .journal-entry-mood { font-size: 12px; color: var(--lilac); }
-.journal-entry-actions { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.journal-entry-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; }
 .journal-entry-edit { background: none; border: none; color: var(--text-faint); cursor: pointer; font-size: 13px; padding: 2px 6px; border-radius: 6px; line-height: 1; }
 .journal-entry-edit:hover { color: var(--accent); background: rgba(227,182,94,0.12); }
 .journal-entry-remove { background: none; border: none; color: var(--text-faint); cursor: pointer; font-size: 15px; padding: 2px 6px; border-radius: 6px; }
@@ -384,10 +418,10 @@ button, input { font-family: inherit; }
 .entry-attachment img, .entry-attachment video { width: 120px; height: 120px; object-fit: cover; border-radius: 10px; border: 1px solid rgba(243,237,233,0.14); display: block; }
 .entry-attachment.voice { max-width: 100%; }
 .entry-attachment-broken { width: 120px; height: 60px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 11px; color: var(--text-faint); background: rgba(243,237,233,0.05); border-radius: 10px; padding: 6px; }
-.entry-attachment-remove { position: absolute; top: -7px; right: -7px; width: 20px; height: 20px; border-radius: 50%; border: none; background: rgba(28,18,25,0.9); color: var(--text); font-size: 11px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
-.entry-attachment-remove:hover { background: var(--rose); color: #2B1B2E; }
-/* Click-again-to-confirm state (no room for the inline Ya/Batal swap). */
-.entry-attachment-remove.confirming { background: var(--rose); color: #2B1B2E; }
+/* Only rendered in edit mode; sits inside the corner so the journal scroll box can't clip it */
+.entry-attachment-remove { position: absolute; top: 5px; right: 5px; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid rgba(243,237,233,0.85); background: var(--rose); color: #2B1B2E; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 8px rgba(0,0,0,0.45); }
+.entry-attachment-remove:hover { filter: brightness(1.1); }
+.entry-attachment.voice .entry-attachment-remove { top: -10px; right: 0; }
 
 /* ---------- In-app nutrition chat (app/dashboard/chat/page.js) ---------- */
 .sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
@@ -415,8 +449,6 @@ button, input { font-family: inherit; }
 .chat-menu-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 12px; border: none; border-radius: 10px; background: none; color: var(--text-dim); font-size: 13.5px; text-align: left; cursor: pointer; }
 .chat-menu-item:hover { background: rgba(243,237,233,0.07); color: var(--text); }
 .chat-menu-item.danger:hover { color: #F0C4C4; background: rgba(199,123,123,0.12); }
-.chat-menu-list .confirm-inline { flex-wrap: wrap; margin: 0; padding: 8px 10px; gap: 8px; }
-.chat-menu-list .confirm-inline-note { width: 100%; font-size: 12px; line-height: 1.4; }
 
 /* thread */
 .chat-thread-wrap { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
@@ -605,14 +637,42 @@ button, input { font-family: inherit; }
   box-shadow: 0 8px 24px rgba(0,0,0,0.4);
 }
 
-/* ---------- Delete confirmation (ConfirmButton) ---------- */
-.confirm-inline { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; margin-left: auto; }
-.confirm-inline-note { font-size: 11px; color: var(--text-dimmer); }
-/* Extra specificity beats context rules like .chat-bubble-actions button. */
-.confirm-inline .confirm-inline-yes { background: var(--rose); color: #2B1B2E; border: none; text-decoration: none; font-size: 11.5px; padding: 5px 10px; border-radius: 100px; cursor: pointer; font-weight: 600; white-space: nowrap; }
-.confirm-inline .confirm-inline-yes:hover { filter: brightness(1.1); }
-.confirm-inline .confirm-inline-cancel { background: rgba(243,237,233,0.08); border: none; color: var(--text-dim); text-decoration: none; font-size: 11.5px; padding: 5px 9px; border-radius: 100px; cursor: pointer; white-space: nowrap; }
-.confirm-inline .confirm-inline-cancel:hover { background: rgba(243,237,233,0.14); }
+/* ---------- Confirmation modal (ConfirmButton, portaled to <body>) ---------- */
+.confirm-modal-backdrop {
+  position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center;
+  padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+  background: rgba(10,6,9,0.62); animation: notif-prompt-fade .15s ease;
+}
+.confirm-modal {
+  width: 100%; max-width: 360px; background: #1f1422; border: 1px solid var(--panel-border); border-radius: 18px;
+  box-shadow: var(--panel-shadow); padding: 22px 20px 18px; animation: notif-prompt-rise .18s ease; text-align: left;
+}
+.confirm-modal-title { font-family: 'Fraunces', serif; font-weight: 500; font-size: 19px; margin: 0 0 8px; color: var(--text); }
+.confirm-modal-note { margin: 0; font-size: 13px; line-height: 1.55; color: var(--text-dim); }
+.confirm-modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.confirm-modal-actions button { padding: 10px 16px; border-radius: 10px; border: none; font-size: 13.5px; cursor: pointer; font-family: inherit; }
+.confirm-modal-cancel { background: rgba(243,237,233,0.08); color: var(--text-dim); }
+.confirm-modal-cancel:hover { background: rgba(243,237,233,0.14); }
+.confirm-modal-confirm { font-weight: 600; }
+.confirm-modal-confirm.danger { background: var(--rose); color: #2B1B2E; }
+.confirm-modal-confirm.primary { background: var(--accent); color: #2B1B2E; }
+.confirm-modal-confirm:hover { filter: brightness(1.07); }
+@media (prefers-reduced-motion: reduce) { .confirm-modal-backdrop, .confirm-modal { animation: none; } }
+
+/* ---------- Action pills: clearly labelled edit / delete buttons ---------- */
+/* Doubled class beats older per-list rules (e.g. .vitamin-remove) that still share the element */
+.action-btn.action-btn {
+  display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; white-space: nowrap;
+  padding: 5px 10px; border-radius: 100px; border: 1px solid; background: transparent;
+  font-family: inherit; font-size: 12px; font-weight: 500; line-height: 1.2; cursor: pointer; opacity: 1;
+  width: auto; height: auto;
+}
+.action-btn.action-btn svg { flex-shrink: 0; }
+.action-btn.edit { color: var(--accent); border-color: rgba(224,169,74,0.45); background: rgba(224,169,74,0.08); }
+.action-btn.edit:hover { background: rgba(224,169,74,0.18); border-color: var(--accent); }
+.action-btn.danger { color: #E8A8A8; border-color: rgba(199,123,123,0.5); background: rgba(199,123,123,0.08); }
+.action-btn.danger:hover { background: rgba(199,123,123,0.2); border-color: var(--rose); color: #F3C4C4; }
+.action-btn.compact { padding: 4px 8px; font-size: 11.5px; }
 
 .disclaimer { max-width: 920px; margin: 26px auto 0; font-size: 11.5px; color: var(--text-faint); line-height: 1.6; }
 .center-loading { min-height: 100vh; display: flex; align-items: center; justify-content: center; color: var(--text-dimmer); font-family: 'IBM Plex Mono', monospace; font-size: 13px; }
@@ -818,7 +878,6 @@ button, input { font-family: inherit; }
 .kick-controls { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .kick-controls .manual-form-cancel { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
 .kick-controls .manual-form-cancel:disabled { opacity: .45; cursor: default; }
-.kick-controls .confirm-inline { margin-left: 0; }
 .kick-error { width: 100%; max-width: 420px; text-align: left; }
 .kick-result { margin-top: 14px; width: 100%; max-width: 420px; text-align: left; display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 14px; font-size: 13.5px; line-height: 1.5; }
 .kick-result.ok { background: rgba(143,174,139,0.12); border: 1px solid rgba(143,174,139,0.35); }
@@ -934,3 +993,5 @@ button, input { font-family: inherit; }
 .voice-player.failed .voice-player-wave { cursor: default; opacity: .5; }
 @media (max-width: 560px) { .voice-player { width: 100%; } }
 @media (prefers-reduced-motion: reduce) { .voice-player-bar { transition: none; } }
+.kick-chart-grid { stroke: rgba(243,237,233,0.07); stroke-width: 1; }
+.kick-chart-tick { fill: var(--text-dimmer); font-size: 9.5px; font-family: 'IBM Plex Mono', monospace; }

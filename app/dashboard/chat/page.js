@@ -630,7 +630,7 @@ export default function ChatPage() {
         {m.savedMealId && !m.undone && (
           <div className="nutri-saved">
             <span><Check size={14} /> Tersimpan ke menu hari ini</span>
-            <ConfirmButton className="nutri-undo" confirmLabel="Ya, batalkan" onConfirm={() => undoSavedMeal(m.id, m.savedMealId)}>Batalkan</ConfirmButton>
+            <ConfirmButton className="nutri-undo" confirmLabel="Ya, batalkan" confirmTitle="Batalkan simpan menu ini?" note="Menu ini dihapus lagi dari catatan hari ini." onConfirm={() => undoSavedMeal(m.id, m.savedMealId)}>Batalkan</ConfirmButton>
           </div>
         )}
         {m.undone && <div className="nutri-saved muted">Dihapus dari menu</div>}
@@ -662,7 +662,7 @@ export default function ChatPage() {
                   {v.saved_vitamin_id && !v.undone && (
                     <div className="nutri-saved">
                       <span><Check size={14} /> Tersimpan ke vitamin</span>
-                      <ConfirmButton className="nutri-undo" confirmLabel="Ya, batalkan" onConfirm={() => undoSavedVitaminItem(m.id, i, v.saved_vitamin_id)}>Batalkan</ConfirmButton>
+                      <ConfirmButton className="nutri-undo" confirmLabel="Ya, batalkan" confirmTitle="Batalkan simpan vitamin ini?" note="Vitamin ini dihapus lagi dari daftarmu." onConfirm={() => undoSavedVitaminItem(m.id, i, v.saved_vitamin_id)}>Batalkan</ConfirmButton>
                     </div>
                   )}
                   {v.undone && <div className="nutri-saved muted">Dihapus dari vitamin</div>}
@@ -724,8 +724,8 @@ export default function ChatPage() {
                   <div className="chat-session-meta">{formatSessionMeta(s)}</div>
                 </div>
                 <div onClick={(e) => e.stopPropagation()}>
-                  <ConfirmButton className="chat-session-remove" title="Hapus sesi ini" onConfirm={() => deleteSession(s.id)}>
-                    <X size={14} />
+                  <ConfirmButton className="action-btn danger compact" title="Hapus sesi chat ini" note="Menu yang sudah tersimpan tidak ikut terhapus." onConfirm={() => deleteSession(s.id)}>
+                    <Trash2 size={12} /> Hapus
                   </ConfirmButton>
                 </div>
               </div>
@@ -758,13 +758,13 @@ export default function ChatPage() {
                   <button type="button" className="chat-menu-item" onClick={closeMenuThen(startNewSession)}>
                     <SquarePen size={15} /> Chat baru
                   </button>
-                  <ConfirmButton className="chat-menu-item danger" confirmLabel="Ya, hapus"
+                  <ConfirmButton className="chat-menu-item danger" confirmLabel="Ya, hapus" confirmTitle="Hapus chat ini?"
                     note="Menu yang sudah tersimpan tidak ikut terhapus."
                     onConfirm={closeMenuThen(() => deleteSession(activeSessionId))}>
                     <Trash2 size={15} /> Hapus chat ini
                   </ConfirmButton>
                   {sessions.length > 1 && (
-                    <ConfirmButton className="chat-menu-item danger" confirmLabel="Ya, hapus semua"
+                    <ConfirmButton className="chat-menu-item danger" confirmLabel="Ya, hapus semua" confirmTitle="Hapus semua riwayat chat?"
                       note="Semua sesi chat dihapus. Menu yang tersimpan tetap ada."
                       onConfirm={closeMenuThen(deleteAllHistory)}>
                       <Trash2 size={15} /> Hapus semua riwayat
