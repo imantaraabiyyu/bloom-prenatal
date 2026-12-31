@@ -899,3 +899,37 @@ button, input { font-family: inherit; }
 @keyframes notif-prompt-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes notif-prompt-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .notif-prompt-backdrop, .notif-prompt-card { animation: none; } }
+
+/* ---------- Voice note player (components/VoicePlayer.js) ---------- */
+.voice-player {
+  display: flex; align-items: center; gap: 10px; width: 300px; max-width: 100%;
+  padding: 7px 10px 7px 7px; border-radius: 100px;
+  background: rgba(0,0,0,0.22); border: 1px solid rgba(243,237,233,0.12);
+}
+.voice-player audio { display: none; }
+.voice-player-toggle {
+  flex-shrink: 0; width: 34px; height: 34px; border-radius: 50%; border: none; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; background: var(--accent); color: #2B1B2E;
+}
+.voice-player-toggle svg { margin-left: 1px; }
+.voice-player.playing .voice-player-toggle svg { margin-left: 0; }
+.voice-player-toggle:hover:not(:disabled) { filter: brightness(1.06); }
+.voice-player-toggle:disabled { opacity: .45; cursor: default; }
+.voice-player-wave {
+  flex: 1; min-width: 0; height: 28px; display: flex; align-items: center; gap: 2px;
+  cursor: pointer; touch-action: none; border-radius: 6px;
+}
+.voice-player-wave:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.voice-player-bar { flex: 1; min-width: 1.5px; border-radius: 100px; background: rgba(243,237,233,0.22); transition: height .25s ease, background-color .12s linear; }
+.voice-player-bar.played { background: var(--accent); }
+.voice-player-time { flex-shrink: 0; min-width: 34px; font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--text-dimmer); font-variant-numeric: tabular-nums; text-align: right; }
+.voice-player-rate {
+  flex-shrink: 0; min-width: 34px; padding: 3px 6px; border-radius: 100px; cursor: pointer;
+  border: 1px solid rgba(243,237,233,0.18); background: transparent; color: var(--text-dim);
+  font-family: 'IBM Plex Mono', monospace; font-size: 10.5px;
+}
+.voice-player-rate:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.voice-player-rate:disabled { opacity: .45; cursor: default; }
+.voice-player.failed .voice-player-wave { cursor: default; opacity: .5; }
+@media (max-width: 560px) { .voice-player { width: 100%; } }
+@media (prefers-reduced-motion: reduce) { .voice-player-bar { transition: none; } }
