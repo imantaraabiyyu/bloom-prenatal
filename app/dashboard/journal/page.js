@@ -7,6 +7,7 @@ import AppNav from "@/components/AppNav";
 import { useMember } from "@/lib/useMember";
 import ConfirmButton from "@/components/ConfirmButton";
 import HelpTip from "@/components/HelpTip";
+import VoicePlayer from "@/components/VoicePlayer";
 import { ImagePlus, Video, Mic, Square, FileText, X, Check, Sprout, Pencil, AlertTriangle } from "lucide-react";
 import { todayISO } from "@/lib/nutrition";
 import { computeGestationalAge, trimesterForWeeks } from "@/lib/pregnancy";
@@ -639,7 +640,7 @@ export default function JournalPage() {
             {voiceNotes.map((v, i) => (
               <div className="pending-item pending-voice" key={`${target}-a${i}`}>
                 <div className="pending-voice-row">
-                  <audio controls src={v.url} />
+                  <VoicePlayer src={v.url} />
                   <button type="button" className="pending-remove-btn" onClick={() => removePending(target, "voice", i)}><X size={11} /></button>
                 </div>
 
@@ -832,12 +833,12 @@ export default function JournalPage() {
                   {e.attachments && e.attachments.length > 0 && (
                     <div className="entry-attachments">
                       {e.attachments.map((a) => (
-                        <div className="entry-attachment" key={a.id}>
+                        <div className={`entry-attachment${a.kind === "voice" ? " voice" : ""}`} key={a.id}>
                           {a.url ? (
                             <>
                               {a.kind === "photo" && <img src={a.url} alt="" />}
                               {a.kind === "video" && <video src={a.url} controls />}
-                              {a.kind === "voice" && <audio src={a.url} controls />}
+                              {a.kind === "voice" && <VoicePlayer src={a.url} />}
                             </>
                           ) : (
                             <div className="entry-attachment-broken"><AlertTriangle size={13} /> tidak bisa dimuat</div>

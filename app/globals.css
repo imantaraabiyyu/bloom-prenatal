@@ -351,7 +351,7 @@ button, input { font-family: inherit; }
 .pending-item img, .pending-item video { width: 92px; height: 92px; object-fit: cover; border-radius: 10px; border: 1px solid rgba(243,237,233,0.14); display: block; background: rgba(0,0,0,0.2); }
 .pending-item.pending-voice { width: auto; display: flex; flex-direction: column; gap: 8px; max-width: 320px; }
 .pending-voice-row { display: flex; align-items: center; }
-.pending-item.pending-voice audio { height: 36px; max-width: 240px; }
+.pending-voice-row .voice-player { flex: 1; }
 /* Explicit class: other voice-card buttons must not get this corner badge. */
 .pending-remove-btn { position: absolute; top: -7px; right: -7px; width: 20px; height: 20px; border-radius: 50%; border: none; background: rgba(28,18,25,0.9); color: var(--text); font-size: 11px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
 .pending-remove-btn:hover { background: var(--rose); color: #2B1B2E; }
@@ -382,7 +382,7 @@ button, input { font-family: inherit; }
 .entry-attachments { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
 .entry-attachment { position: relative; }
 .entry-attachment img, .entry-attachment video { width: 120px; height: 120px; object-fit: cover; border-radius: 10px; border: 1px solid rgba(243,237,233,0.14); display: block; }
-.entry-attachment audio { height: 36px; max-width: 260px; }
+.entry-attachment.voice { max-width: 100%; }
 .entry-attachment-broken { width: 120px; height: 60px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 11px; color: var(--text-faint); background: rgba(243,237,233,0.05); border-radius: 10px; padding: 6px; }
 .entry-attachment-remove { position: absolute; top: -7px; right: -7px; width: 20px; height: 20px; border-radius: 50%; border: none; background: rgba(28,18,25,0.9); color: var(--text); font-size: 11px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
 .entry-attachment-remove:hover { background: var(--rose); color: #2B1B2E; }
@@ -655,7 +655,8 @@ button, input { font-family: inherit; }
   .attach-btn { flex: 1 1 auto; justify-content: center; }
   .pending-item, .pending-item img, .pending-item video { width: 78px; height: 78px; }
   /* The voice-note card is taller than the 78px thumbnail square; give its height back. */
-  .pending-item.pending-voice { width: auto; height: auto; max-width: 100%; }
+  .pending-item.pending-voice { width: 100%; height: auto; max-width: 100%; }
+  .entry-attachment.voice { width: 100%; }
   .entry-attachment img, .entry-attachment video { width: 96px; height: 96px; }
   .entry-attachment-broken { width: 96px; }
 
