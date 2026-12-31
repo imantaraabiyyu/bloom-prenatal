@@ -375,6 +375,12 @@ app/
 components/
   AppNav.js              → topbar/bottom-bar bersama semua halaman dashboard, cuma
                             menampilkan menu milik anggota itu
+  NotifPrompt.js         → modal ajakan menyalakan notifikasi (dirender dari AppNav): Aktifkan /
+                            Nanti saja (3 hari) / Jangan tanya lagi, panduan izin diblokir & iOS
+                            belum di Layar Utama, subscribe ulang diam-diam kalau izin masih ada
+  VoicePlayer.js         → player voice note jurnal: waveform dari audio asli (di-decode saat
+                            terlihat, di-cache per URL), seek, kecepatan 1x/1.5x/2x, satu yang
+                            berputar di satu waktu
   ConfirmButton.js       → tombol hapus dengan konfirmasi inline "[Ya, hapus] [Batal]"
                             (dipakai semua tombol ✕ hapus di seluruh app, ganti native confirm())
   ServiceWorkerRegister.js → daftarkan public/sw.js sekali saat app dimuat (dirender dari
@@ -401,10 +407,14 @@ lib/
                             hasil pencarian, prompt)
   pregnancy.js           → usia kehamilan/HPL dari HPHT (Naegele's rule), dihitung bukan disimpan
   journal.js             → daftar mood + konstanta lampiran jurnal (limit ukuran/jumlah file)
+  voicePlayer.js         → logika murni VoicePlayer: puncak waveform, format waktu, siklus
+                            kecepatan, posisi seek, durasi (webm sering lapor Infinity)
   gemini.js              → semua panggilan ke Gemini API: chat, transkrip voice note jurnal,
                             dan kalimat variasi pengingat push (nudge/fakta gizi)
   push.js                → helper client-side: minta izin notifikasi, subscribe/unsubscribe
-                            PushManager
+                            PushManager, resubscribeIfGranted (tanpa dialog izin)
+  notifPrompt.js         → logika murni modal notifikasi: kapan tampil/diam/subscribe ulang,
+                            preferensi per perangkat di localStorage (snooze, neverAsk, optedOut)
   pushSender.js          → wrapper web-push (server-only) -- setup VAPID + kirim notifikasi
   emailSender.js         → wrapper Resend (server-only) -- fallback email kalau SEMUA push
                             milik satu pengguna gagal terkirim (lihat README bagian 7),
@@ -478,11 +488,13 @@ itu diverifikasi manual lewat `npm run build` + uji coba nyata setelah deploy.
   paling cepat menghabiskan kuota, jadi pantau pemakaiannya kalau sering
   upload video.
 - Transkrip voice note (opsional, butuh `GEMINI_API_KEY`, lihat bagian 5)
-  cuma tersedia saat menulis catatan baru — buka di voice note yang baru
-  direkam, sebelum catatannya disimpan. Belum ada tombol transkrip untuk
-  voice note lama yang sudah tersimpan (termasuk lewat "✏️ Ubah" di bawah —
-  form edit cuma untuk tanggal/mood/teks catatan, lampiran tidak diutak-atik
-  di sana). Rekamannya sendiri (bukan cuma transkripnya) dikirim ke Gemini
+  tersedia untuk voice note yang baru direkam (di form catatan baru maupun
+  form edit, sebelum disimpan) dan untuk voice note lama yang sudah tersimpan
+  — tapi yang terakhir cuma saat entrinya sedang diedit (blok "Transkrip
+  voice note tersimpan" di bawah lampiran). Drafnya ditambahkan ke teks
+  catatan dan ikut tersimpan saat "Simpan perubahan"; transkripnya sendiri
+  tidak disimpan, jadi menekan tombolnya lagi memanggil Gemini ulang.
+  Rekamannya sendiri (bukan cuma transkripnya) dikirim ke Gemini
   untuk dianalisis — beda dari foto di Chat, rekaman voice note memang sudah
   tersimpan di Storage terlepas dari fitur ini.
 - Catatan yang sudah tersimpan bisa diubah lewat "✏️" di riwayat (tanggal,

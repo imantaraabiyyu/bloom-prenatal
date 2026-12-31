@@ -7,13 +7,14 @@ import AppNav from "@/components/AppNav";
 import { useMember } from "@/lib/useMember";
 import ConfirmButton from "@/components/ConfirmButton";
 import HelpTip from "@/components/HelpTip";
+import VoicePlayer from "@/components/VoicePlayer";
 import { ImagePlus, Video, Mic, Square, FileText, X, Check, Sprout, Pencil, AlertTriangle } from "lucide-react";
 import { todayISO } from "@/lib/nutrition";
 import { computeGestationalAge, trimesterForWeeks } from "@/lib/pregnancy";
 import {
   MOODS, moodMeta, ATTACHMENT_KINDS,
   JOURNAL_BUCKET, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_MB, MAX_ATTACHMENTS_PER_ENTRY, MAX_RECORDING_SECONDS,
-  attachmentPath, isAcceptedMime,
+  attachmentPath, isAcceptedMime, appendToNote, transcribableVoiceAttachments,
 } from "@/lib/journal";
 
 function formatSeconds(s) {
@@ -84,6 +85,8 @@ export default function JournalPage() {
   const [editPendingVideos, setEditPendingVideos] = useState([]);
   const [editPendingVoiceNotes, setEditPendingVoiceNotes] = useState([]);
   const [editAttachError, setEditAttachError] = useState("");
+  // Transcripts of the edited entry's saved voice notes, keyed by attachment id; not persisted
+  const [savedVoiceTranscripts, setSavedVoiceTranscripts] = useState({});
 
   // One mic at a time: recordingTarget routes the blob and disables the other button
   const [isRecording, setIsRecording] = useState(false);
@@ -284,16 +287,19 @@ export default function JournalPage() {
       i === idx ? { ...v, promptDismissed: true, transcribing: true, transcribeError: "", transcript: "", tidiedNote: "" } : v
     )));
 
-    function applyProgress(patch) {
+    await runTranscription(voice.blob, voice.mimeType, (patch) => {
       setVoice((prev) => prev.map((v, i) => (i === idx ? { ...v, ...patch } : v)));
-    }
+    });
+  }
 
+  // Shared by pending and saved voice notes; reports progress/result/error through applyProgress
+  async function runTranscription(blob, mimeType, applyProgress) {
     try {
-      const base64 = await blobToBase64(voice.blob);
+      const base64 = await blobToBase64(blob);
       const res = await fetch("/api/journal/transcribe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ audio: { base64, mimeType: voice.mimeType }, mode: member.mode || "prenatal" }),
+        body: JSON.stringify({ audio: { base64, mimeType }, mode: member.mode || "prenatal" }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -334,13 +340,36 @@ export default function JournalPage() {
     }
   }
 
+  async function transcribeSavedVoice(attachment) {
+    const id = attachment.id;
+    setSavedVoiceTranscripts((prev) => ({
+      ...prev, [id]: { transcribing: true, transcribeError: "", transcript: "", tidiedNote: "" },
+    }));
+    // Drops late patches once the edit form was closed or switched (map cleared)
+    const applyProgress = (patch) => setSavedVoiceTranscripts((prev) => (
+      prev[id] ? { ...prev, [id]: { ...prev[id], ...patch } } : prev
+    ));
+    // download() uses the session, so it works even after the 1h signed URL expires
+    const { data: blob, error: dlErr } = await supabase.storage.from(JOURNAL_BUCKET).download(attachment.storage_path);
+    if (dlErr || !blob) {
+      applyProgress({ transcribing: false, transcribeError: "Voice note ini tidak bisa diambil. Coba muat ulang halaman." });
+      return;
+    }
+    await runTranscription(blob, attachment.mime_type || blob.type, applyProgress);
+  }
+
+  function useSavedVoiceDraft(attachmentId) {
+    const tidied = savedVoiceTranscripts[attachmentId]?.tidiedNote;
+    if (tidied) setEditNote((prev) => appendToNote(prev, tidied));
+  }
+
   // Appends rather than replaces, so the user's own typing is kept
   function useTidiedNote(target, idx) {
     const voiceList = target === "edit" ? editPendingVoiceNotes : pendingVoiceNotes;
     const tidied = voiceList[idx]?.tidiedNote;
     if (!tidied) return;
     const setTargetNote = target === "edit" ? setEditNote : setNote;
-    setTargetNote((prev) => (prev.trim() ? `${prev.trim()}\n\n${tidied}` : tidied));
+    setTargetNote((prev) => appendToNote(prev, tidied));
   }
 
   // ---------------- save ----------------
@@ -414,6 +443,7 @@ export default function JournalPage() {
     setEditPendingVideos([]);
     setEditPendingVoiceNotes([]);
     setEditAttachError("");
+    setSavedVoiceTranscripts({});
   }
 
   function startEditEntry(entry) {
@@ -494,6 +524,62 @@ export default function JournalPage() {
     }
   }
 
+  // Edit-only: transcribe voice notes already saved on this entry, then append the draft to the note
+  function renderSavedVoiceTranscripts(entry) {
+    const voices = transcribableVoiceAttachments(entry.attachments);
+    if (voices.length === 0) return null;
+    return (
+      <div className="saved-voice-transcripts">
+        <p className="transcript-preview-label">Transkrip voice note tersimpan</p>
+        {voices.map((a, i) => {
+          const t = savedVoiceTranscripts[a.id] || {};
+          return (
+            <div className="saved-voice-transcript" key={a.id}>
+              <span className="saved-voice-name">Voice note {i + 1}</span>
+              {!t.transcribing && !t.tidiedNote && !t.transcribeError && (
+                <button type="button" className="transcribe-btn" onClick={() => transcribeSavedVoice(a)}>
+                  <FileText size={13} /> Transkrip & rapikan jadi jurnal
+                </button>
+              )}
+              {t.transcribing && (
+                <div className="transcript-preview streaming">
+                  <p className="transcript-preview-label">Mentranskrip…</p>
+                  {t.tidiedNote ? (
+                    <p className="transcript-preview-text">{t.tidiedNote}<span className="chat-cursor" /></p>
+                  ) : (
+                    <p className="transcript-preview-text muted">{t.transcript}<span className="chat-cursor" /></p>
+                  )}
+                </div>
+              )}
+              {t.transcribeError && (
+                <div className="error-box">
+                  <AlertTriangle size={13} />
+                  <span>
+                    {t.transcribeError}{" "}
+                    <button type="button" className="retry-inline-btn" onClick={() => transcribeSavedVoice(a)}>Coba lagi</button>
+                  </span>
+                </div>
+              )}
+              {!t.transcribing && t.tidiedNote && (
+                <div className="transcript-preview">
+                  <p className="transcript-preview-label">Draf jurnal dari voice note ini:</p>
+                  <p className="transcript-preview-text">{t.tidiedNote}</p>
+                  <details className="transcript-raw">
+                    <summary>Lihat transkrip apa adanya</summary>
+                    <p>{t.transcript || "(tidak ada ucapan yang dikenali)"}</p>
+                  </details>
+                  <button type="button" className="transcribe-use-btn" onClick={() => useSavedVoiceDraft(a.id)}>
+                    Tambahkan ke catatan
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
   // Shared by the composer and the edit form so the two can't drift
   function renderAttachSection(target) {
     const attachErr = target === "edit" ? editAttachError : attachError;
@@ -554,7 +640,7 @@ export default function JournalPage() {
             {voiceNotes.map((v, i) => (
               <div className="pending-item pending-voice" key={`${target}-a${i}`}>
                 <div className="pending-voice-row">
-                  <audio controls src={v.url} />
+                  <VoicePlayer src={v.url} />
                   <button type="button" className="pending-remove-btn" onClick={() => removePending(target, "voice", i)}><X size={11} /></button>
                 </div>
 
@@ -747,12 +833,12 @@ export default function JournalPage() {
                   {e.attachments && e.attachments.length > 0 && (
                     <div className="entry-attachments">
                       {e.attachments.map((a) => (
-                        <div className="entry-attachment" key={a.id}>
+                        <div className={`entry-attachment${a.kind === "voice" ? " voice" : ""}`} key={a.id}>
                           {a.url ? (
                             <>
                               {a.kind === "photo" && <img src={a.url} alt="" />}
                               {a.kind === "video" && <video src={a.url} controls />}
-                              {a.kind === "voice" && <audio src={a.url} controls />}
+                              {a.kind === "voice" && <VoicePlayer src={a.url} />}
                             </>
                           ) : (
                             <div className="entry-attachment-broken"><AlertTriangle size={13} /> tidak bisa dimuat</div>
@@ -766,6 +852,7 @@ export default function JournalPage() {
                       ))}
                     </div>
                   )}
+                  {editingEntryId === e.id && renderSavedVoiceTranscripts(e)}
                 </div>
               );
             })
