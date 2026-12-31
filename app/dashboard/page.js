@@ -10,7 +10,7 @@ import MiniCalendar from "@/components/MiniCalendar";
 import HelpTip from "@/components/HelpTip";
 import ChartFrame from "@/components/ChartFrame";
 import { formatAmount } from "@/lib/chart";
-import { MessageCircle, UtensilsCrossed, Pill, Droplet, Sprout, X, Check, AlertTriangle, Footprints } from "lucide-react";
+import { MessageCircle, UtensilsCrossed, Pill, Droplet, Sprout, X, Check, AlertTriangle, Footprints, Trash2 } from "lucide-react";
 import {
   NUTRIENT_META, NUTRIENT_ORDER,
   LIMIT_META, LIMIT_ORDER, ALL_TRACKED_NUTRIENTS, ALL_TRACKED_META,
@@ -919,7 +919,7 @@ export default function Dashboard() {
                     <div className="vitamin-name">{v.name}</div>
                     <div className="vitamin-detail">{detailParts.join(" · ") || "tanpa data gizi"}</div>
                   </div>
-                  <ConfirmButton className="vitamin-remove" title="Hapus vitamin ini" onConfirm={() => removeVitamin(v.id)}><X size={16} /></ConfirmButton>
+                  <ConfirmButton className="action-btn danger" title="Hapus vitamin ini" note={`"${v.name}" dihapus dari daftar vitaminmu.`} onConfirm={() => removeVitamin(v.id)}><Trash2 size={13} /> Hapus</ConfirmButton>
                 </div>
               );
             })}</div>
@@ -1003,7 +1003,7 @@ export default function Dashboard() {
                       </div>
                       <div className="meal-list-detail">{detailParts.join(" · ") || "tanpa data gizi"}</div>
                     </div>
-                    <ConfirmButton className="meal-list-remove" title="Hapus menu ini" onConfirm={() => handleDeleteMeal(m.id)}><X size={15} /></ConfirmButton>
+                    <ConfirmButton className="action-btn danger" title="Hapus menu ini" note={`"${m.meal || "Tanpa nama"}" dihapus dari catatan tanggal ini.`} onConfirm={() => handleDeleteMeal(m.id)}><Trash2 size={13} /> Hapus</ConfirmButton>
                   </div>
                 );
               })}</div>

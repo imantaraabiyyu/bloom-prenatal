@@ -289,6 +289,7 @@ export default function KickCounterPage() {
               <Undo2 size={14} /> Batalkan tap terakhir
             </button>
             <ConfirmButton className="manual-form-cancel" confirmLabel="Ya, selesai"
+              confirmTitle="Selesaikan sesi sekarang?"
               note={kicks < KICK_GOAL ? `Baru ${kicks} gerakan.` : undefined}
               onConfirm={() => finish(active, "manual")}>
               <Square size={13} /> Selesai
@@ -405,8 +406,8 @@ export default function KickCounterPage() {
                       onBlur={() => saveNote(s.id)} />
                     {noteSaved[s.id] && <span className="kick-saved">{noteSaved[s.id]}</span>}
                   </div>
-                  <ConfirmButton className="kick-row-del" title="Hapus sesi" onConfirm={() => remove(s.id)}>
-                    <Trash2 size={14} />
+                  <ConfirmButton className="action-btn danger" title="Hapus sesi ini" note="Hitungan sesi ini dihapus dari riwayat." onConfirm={() => remove(s.id)}>
+                    <Trash2 size={13} /> Hapus
                   </ConfirmButton>
                 </li>
               );

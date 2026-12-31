@@ -277,7 +277,7 @@ export default function CareerRadarPage() {
                     {CAREER_STATUSES.map((x) => <option key={x} value={x}>{CAREER_STATUS_LABEL[x]}</option>)}
                   </select>
                   {s !== "dismissed" && (
-                    <ConfirmButton className="manual-form-cancel" confirmLabel="Ya, abaikan" onConfirm={() => patchItem(item.id, { status: "dismissed" })}>
+                    <ConfirmButton className="manual-form-cancel" confirmLabel="Ya, abaikan" confirmTitle="Abaikan peluang ini?" note={item.title} onConfirm={() => patchItem(item.id, { status: "dismissed" })}>
                       Abaikan
                     </ConfirmButton>
                   )}

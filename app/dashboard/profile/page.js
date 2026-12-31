@@ -9,7 +9,7 @@ import ConfirmButton from "@/components/ConfirmButton";
 import HelpTip from "@/components/HelpTip";
 import ChartFrame from "@/components/ChartFrame";
 import { formatSigned } from "@/lib/chart";
-import { Home, X, Star, AlertTriangle, Scale, Target, Users, Copy, RefreshCw, UserRound, LayoutGrid, Briefcase, HeartPulse, Baby, Lock } from "lucide-react";
+import { Home, Star, AlertTriangle, Scale, Target, Users, Copy, RefreshCw, UserRound, LayoutGrid, Briefcase, HeartPulse, Baby, Lock, Trash2, UserMinus } from "lucide-react";
 import { DEFAULT_PROFILE_TAB, profileTabsFor, resolveProfileTab, lockedTabHint } from "@/lib/profileTabs";
 import {
   todayISO, ALL_TRACKED_NUTRIENTS,
@@ -783,7 +783,7 @@ export default function ProfilePage() {
               <button className="btn-ghost" onClick={copyInviteCode}><Copy size={13} /> {codeCopied ? "Tersalin" : "Salin"}</button>
               {member.isOwner && (
                 <ConfirmButton className="btn-ghost" onConfirm={regenerateCode} confirmLabel="Ya, buat baru"
-                  note="Kode lama tidak bisa dipakai lagi.">
+                  confirmTitle="Buat kode undangan baru?" note="Kode lama tidak bisa dipakai lagi.">
                   <RefreshCw size={13} /> Kode baru
                 </ConfirmButton>
               )}
@@ -802,9 +802,10 @@ export default function ProfilePage() {
                   </div>
                 </div>
                 {member.isOwner && !m.is_me && (
-                  <ConfirmButton className="babyname-remove" title="Keluarkan dari keluarga"
+                  <ConfirmButton className="action-btn danger" title="Keluarkan dari keluarga"
+                    confirmTitle={`Keluarkan ${m.name || m.email} dari keluarga?`}
                     confirmLabel="Ya, keluarkan" onConfirm={() => removeMember(m.user_id)}>
-                    <X size={15} />
+                    <UserMinus size={13} /> Keluarkan
                   </ConfirmButton>
                 )}
               </div>
@@ -813,6 +814,7 @@ export default function ProfilePage() {
           {familyError && <div className="error-box"><AlertTriangle size={13} /> {familyError}</div>}
           <div className="manual-form-actions" style={{ marginTop: 12 }}>
             <ConfirmButton className="manual-form-cancel" onConfirm={leaveFamily} confirmLabel="Ya, keluar"
+              confirmTitle="Keluar dari keluarga ini?"
               note={member.isOwner && roster.length > 1 ? "Kepemilikan pindah ke anggota terlama." : "Datamu tetap tersimpan."}>
               Keluar dari keluarga
             </ConfirmButton>
@@ -944,6 +946,7 @@ export default function ProfilePage() {
             <div className="manual-form-actions">
               {modeDraft !== mode ? (
                 <ConfirmButton className="manual-form-save" onConfirm={saveMode} confirmLabel={`Ya, ganti ke ${MODE_LABEL[modeDraft]}`}
+                  confirmTitle={`Ganti ke mode ${MODE_LABEL[modeDraft]}?`}
                   note="Target nutrisi tetap akan disetel ulang.">
                   {modeSaving ? "Menyimpan…" : `Ganti ke mode ${MODE_LABEL[modeDraft]}`}
                 </ConfirmButton>
@@ -1054,8 +1057,8 @@ export default function ProfilePage() {
                           {goalSaving[key] ? "…" : "Simpan"}
                         </button>
                       )}
-                      <ConfirmButton className="goal-remove" title="Hapus nutrisi kustom ini" onConfirm={() => handleDeleteCustomGoal(key, row.id)}>
-                        <X size={14} />
+                      <ConfirmButton className="action-btn danger" title="Hapus nutrisi kustom ini" note={`Target "${current.label}" dihapus.`} onConfirm={() => handleDeleteCustomGoal(key, row.id)}>
+                        <Trash2 size={13} /> Hapus
                       </ConfirmButton>
                     </div>
                     {goalErrors[key] && <div className="error-box"><AlertTriangle size={13} /> {goalErrors[key]}</div>}
@@ -1163,7 +1166,9 @@ export default function ProfilePage() {
 
           {latestWeightRow && !weightFormOpen && (
             <div className="manual-form-actions" style={{ marginTop: 10 }}>
-              <ConfirmButton onConfirm={() => handleDeleteWeight(latestWeightRow.id)}>Hapus catatan terakhir</ConfirmButton>
+              <ConfirmButton className="action-btn danger" title="Hapus catatan berat terakhir"
+                note={`${latestWeightRow.weight_kg} kg (${latestWeightRow.date}) dihapus.`}
+                onConfirm={() => handleDeleteWeight(latestWeightRow.id)}><Trash2 size={13} /> Hapus catatan terakhir</ConfirmButton>
             </div>
           )}
 
@@ -1487,7 +1492,7 @@ export default function ProfilePage() {
                     </div>
                     {n.note && <div className="babyname-note">{n.note}</div>}
                   </div>
-                  <ConfirmButton className="babyname-remove" title="Hapus nama ini" onConfirm={() => handleDelete(n.id)}><X size={15} /></ConfirmButton>
+                  <ConfirmButton className="action-btn danger" title="Hapus nama ini" confirmTitle={`Hapus "${n.name}" dari daftar?`} onConfirm={() => handleDelete(n.id)}><Trash2 size={13} /> Hapus</ConfirmButton>
                 </div>
               );
             })}</div>
