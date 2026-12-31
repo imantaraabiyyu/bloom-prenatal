@@ -375,7 +375,7 @@ export default function KickCounterPage() {
         {history.length === 0 ? (
           <p className="kick-empty">{loading ? "Memuat…" : "Belum ada sesi. Hasil hitunganmu akan muncul di sini."}</p>
         ) : (
-          <ul className="kick-list">
+          <ul className="kick-list scroll-box">
             {history.map((s) => {
               const sum = sessionSummary(s, now);
               return (

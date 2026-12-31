@@ -1018,7 +1018,7 @@ export default function ProfilePage() {
               atau isi manual di bawah.
             </p>
           ) : (
-            <div className="goal-list">
+            <div className="goal-list scroll-box">
               {customGoalRows.map((row) => {
                 const key = row.nutrient_key;
                 const draft = goalDraftFor(key);
@@ -1468,7 +1468,7 @@ export default function ProfilePage() {
               {names.length === 0 ? "Belum ada calon nama. Tambahkan yang pertama di atas 🌱" : "Tidak ada nama di kategori ini."}
             </div>
           ) : (
-            filtered.map((n) => {
+            <div className="scroll-box">{filtered.map((n) => {
               const g = GENDER_META[n.gender];
               return (
                 <div className="babyname-row" key={n.id}>
@@ -1489,7 +1489,7 @@ export default function ProfilePage() {
                   <ConfirmButton className="babyname-remove" title="Hapus nama ini" onConfirm={() => handleDelete(n.id)}><X size={15} /></ConfirmButton>
                 </div>
               );
-            })
+            })}</div>
           )}
         </div>
       </div>
