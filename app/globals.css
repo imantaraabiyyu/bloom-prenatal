@@ -968,3 +968,5 @@ button, input { font-family: inherit; }
 .voice-player.failed .voice-player-wave { cursor: default; opacity: .5; }
 @media (max-width: 560px) { .voice-player { width: 100%; } }
 @media (prefers-reduced-motion: reduce) { .voice-player-bar { transition: none; } }
+.kick-chart-grid { stroke: rgba(243,237,233,0.07); stroke-width: 1; }
+.kick-chart-tick { fill: var(--text-dimmer); font-size: 9.5px; font-family: 'IBM Plex Mono', monospace; }
