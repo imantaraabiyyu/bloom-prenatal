@@ -298,10 +298,13 @@ button, input { font-family: inherit; }
 .legend-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 
 /* ---------- History ---------- */
-.hist-table-wrap { width: 100%; overflow-x: auto; }
+/* Capped height so a long history scrolls inside the panel instead of stretching the page. */
+.hist-table-wrap { width: 100%; max-height: 360px; overflow: auto; }
 .hist-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .hist-table th, .hist-table td { text-align: left; padding: 9px 6px; border-bottom: 1px solid rgba(243,237,233,0.06); }
 .hist-table th { color: var(--text-dimmer); font-family: 'IBM Plex Mono', monospace; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; font-weight: 500; }
+.hist-table thead th { position: sticky; top: 0; z-index: 1; background: #1f1422; }
+@media (max-width: 560px) { .hist-table-wrap { max-height: 300px; } }
 .hist-bar-cell { display: flex; align-items: center; gap: 8px; }
 .hist-bar-track { flex: 1; height: 6px; border-radius: 100px; background: rgba(243,237,233,0.08); overflow: hidden; }
 .hist-bar-fill { height: 100%; border-radius: 100px; }
