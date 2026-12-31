@@ -13,7 +13,7 @@ import { computeGestationalAge, trimesterForWeeks } from "@/lib/pregnancy";
 import {
   MOODS, moodMeta, ATTACHMENT_KINDS,
   JOURNAL_BUCKET, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_MB, MAX_ATTACHMENTS_PER_ENTRY, MAX_RECORDING_SECONDS,
-  attachmentPath, isAcceptedMime,
+  attachmentPath, isAcceptedMime, appendToNote, transcribableVoiceAttachments,
 } from "@/lib/journal";
 
 function formatSeconds(s) {
@@ -284,16 +284,19 @@ export default function JournalPage() {
       i === idx ? { ...v, promptDismissed: true, transcribing: true, transcribeError: "", transcript: "", tidiedNote: "" } : v
     )));
 
-    function applyProgress(patch) {
+    await runTranscription(voice.blob, voice.mimeType, (patch) => {
       setVoice((prev) => prev.map((v, i) => (i === idx ? { ...v, ...patch } : v)));
-    }
+    });
+  }
 
+  // Shared by pending and saved voice notes; reports progress/result/error through applyProgress
+  async function runTranscription(blob, mimeType, applyProgress) {
     try {
-      const base64 = await blobToBase64(voice.blob);
+      const base64 = await blobToBase64(blob);
       const res = await fetch("/api/journal/transcribe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ audio: { base64, mimeType: voice.mimeType }, mode: member.mode || "prenatal" }),
+        body: JSON.stringify({ audio: { base64, mimeType }, mode: member.mode || "prenatal" }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -340,7 +343,7 @@ export default function JournalPage() {
     const tidied = voiceList[idx]?.tidiedNote;
     if (!tidied) return;
     const setTargetNote = target === "edit" ? setEditNote : setNote;
-    setTargetNote((prev) => (prev.trim() ? `${prev.trim()}\n\n${tidied}` : tidied));
+    setTargetNote((prev) => appendToNote(prev, tidied));
   }
 
   // ---------------- save ----------------
