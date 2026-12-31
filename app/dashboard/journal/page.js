@@ -8,7 +8,7 @@ import { useMember } from "@/lib/useMember";
 import ConfirmButton from "@/components/ConfirmButton";
 import HelpTip from "@/components/HelpTip";
 import VoicePlayer from "@/components/VoicePlayer";
-import { ImagePlus, Video, Mic, Square, FileText, X, Check, Sprout, Pencil, AlertTriangle } from "lucide-react";
+import { ImagePlus, Video, Mic, Square, FileText, X, Sprout, Pencil, Trash2, AlertTriangle } from "lucide-react";
 import { todayISO } from "@/lib/nutrition";
 import { computeGestationalAge, trimesterForWeeks } from "@/lib/pregnancy";
 import {
@@ -57,7 +57,6 @@ export default function JournalPage() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [entries, setEntries] = useState([]);
-  const [confirmingAttachmentId, setConfirmingAttachmentId] = useState(null); // click-again-to-confirm delete
   const [hpht, setHpht] = useState(null);
 
   // editing an existing entry
@@ -511,18 +510,6 @@ export default function JournalPage() {
     await supabase.from("journal_attachments").delete().eq("id", attachment.id);
   }
 
-  // Overlaid on the thumbnail, no room for ConfirmButton: icon swap with auto-revert
-  function handleAttachmentRemoveClick(entryId, attachment) {
-    if (confirmingAttachmentId === attachment.id) {
-      setConfirmingAttachmentId(null);
-      handleDeleteAttachment(entryId, attachment);
-    } else {
-      setConfirmingAttachmentId(attachment.id);
-      setTimeout(() => {
-        setConfirmingAttachmentId((cur) => (cur === attachment.id ? null : cur));
-      }, 3000);
-    }
-  }
 
   // Edit-only: transcribe voice notes already saved on this entry, then append the draft to the note
   function renderSavedVoiceTranscripts(entry) {
@@ -789,9 +776,16 @@ export default function JournalPage() {
                     {m && <span className="journal-entry-mood">{m.emoji} {m.label}</span>}
                     <div className="journal-entry-actions">
                       {editingEntryId !== e.id && (
-                        <button type="button" className="journal-entry-edit" title="Ubah catatan ini" onClick={() => startEditEntry(e)}><Pencil size={13} /></button>
+                        <button type="button" className="action-btn edit" title="Ubah catatan ini" onClick={() => startEditEntry(e)}>
+                          <Pencil size={13} /> Ubah
+                        </button>
                       )}
-                      <ConfirmButton className="journal-entry-remove" title="Hapus catatan ini" onConfirm={() => handleDelete(e)}><X size={15} /></ConfirmButton>
+                      <ConfirmButton
+                        className="action-btn danger" title="Hapus catatan ini" onConfirm={() => handleDelete(e)}
+                        note={e.attachments?.length ? "Catatan ini beserta semua lampirannya dihapus permanen." : "Catatan ini dihapus permanen."}
+                      >
+                        <Trash2 size={13} /> Hapus
+                      </ConfirmButton>
                     </div>
                   </div>
 
@@ -843,11 +837,14 @@ export default function JournalPage() {
                           ) : (
                             <div className="entry-attachment-broken"><AlertTriangle size={13} /> tidak bisa dimuat</div>
                           )}
-                          <button
-                            className={`entry-attachment-remove ${confirmingAttachmentId === a.id ? "confirming" : ""}`}
-                            title={confirmingAttachmentId === a.id ? "Klik sekali lagi untuk menghapus" : "Hapus lampiran ini"}
-                            onClick={() => handleAttachmentRemoveClick(e.id, a)}
-                          >{confirmingAttachmentId === a.id ? <Check size={11} /> : <X size={11} />}</button>
+                          {/* Saved attachments can only be removed from the edit form */}
+                          {editingEntryId === e.id && (
+                            <ConfirmButton
+                              className="entry-attachment-remove" title="Hapus lampiran ini"
+                              note="Lampiran ini dihapus permanen dari catatan."
+                              onConfirm={() => handleDeleteAttachment(e.id, a)}
+                            ><X size={11} /></ConfirmButton>
+                          )}
                         </div>
                       ))}
                     </div>
