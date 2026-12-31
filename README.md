@@ -381,6 +381,8 @@ components/
   VoicePlayer.js         → player voice note jurnal: waveform dari audio asli (di-decode saat
                             terlihat, di-cache per URL), seek, kecepatan 1x/1.5x/2x, satu yang
                             berputar di satu waktu
+  ChartFrame.js          → pembungkus grafik SVG yang bisa di-scroll: sumbu Y sticky + tooltip
+                            per kolom tanggal (dipakai grafik tren Dashboard & grafik berat Profil)
   ConfirmButton.js       → tombol hapus dengan konfirmasi inline "[Ya, hapus] [Batal]"
                             (dipakai semua tombol ✕ hapus di seluruh app, ganti native confirm())
   ServiceWorkerRegister.js → daftarkan public/sw.js sekali saat app dimuat (dirender dari
@@ -409,6 +411,8 @@ lib/
   journal.js             → daftar mood + konstanta lampiran jurnal (limit ukuran/jumlah file)
   voicePlayer.js         → logika murni VoicePlayer: puncak waveform, format waktu, siklus
                             kecepatan, posisi seek, durasi (webm sering lapor Infinity)
+  chart.js               → logika murni grafik: tick "bagus", format angka bertanda/ringkas,
+                            posisi tooltip
   gemini.js              → semua panggilan ke Gemini API: chat, transkrip voice note jurnal,
                             dan kalimat variasi pengingat push (nudge/fakta gizi)
   push.js                → helper client-side: minta izin notifikasi, subscribe/unsubscribe
