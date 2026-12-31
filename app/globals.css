@@ -374,6 +374,10 @@ button, input { font-family: inherit; }
 .transcribe-prompt-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .transcript-preview-text.muted { color: var(--text-dimmer); }
 .retry-inline-btn { background: none; border: none; color: inherit; text-decoration: underline; font-size: inherit; cursor: pointer; padding: 0; }
+/* Edit form: transcribe voice notes already saved on the entry */
+.saved-voice-transcripts { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+.saved-voice-transcript { display: flex; flex-direction: column; gap: 6px; }
+.saved-voice-name { font-size: 12px; color: var(--text-dim); }
 
 .entry-attachments { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
 .entry-attachment { position: relative; }

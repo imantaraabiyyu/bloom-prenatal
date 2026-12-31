@@ -84,6 +84,8 @@ export default function JournalPage() {
   const [editPendingVideos, setEditPendingVideos] = useState([]);
   const [editPendingVoiceNotes, setEditPendingVoiceNotes] = useState([]);
   const [editAttachError, setEditAttachError] = useState("");
+  // Transcripts of the edited entry's saved voice notes, keyed by attachment id; not persisted
+  const [savedVoiceTranscripts, setSavedVoiceTranscripts] = useState({});
 
   // One mic at a time: recordingTarget routes the blob and disables the other button
   const [isRecording, setIsRecording] = useState(false);
@@ -337,6 +339,29 @@ export default function JournalPage() {
     }
   }
 
+  async function transcribeSavedVoice(attachment) {
+    const id = attachment.id;
+    setSavedVoiceTranscripts((prev) => ({
+      ...prev, [id]: { transcribing: true, transcribeError: "", transcript: "", tidiedNote: "" },
+    }));
+    // Drops late patches once the edit form was closed or switched (map cleared)
+    const applyProgress = (patch) => setSavedVoiceTranscripts((prev) => (
+      prev[id] ? { ...prev, [id]: { ...prev[id], ...patch } } : prev
+    ));
+    // download() uses the session, so it works even after the 1h signed URL expires
+    const { data: blob, error: dlErr } = await supabase.storage.from(JOURNAL_BUCKET).download(attachment.storage_path);
+    if (dlErr || !blob) {
+      applyProgress({ transcribing: false, transcribeError: "Voice note ini tidak bisa diambil. Coba muat ulang halaman." });
+      return;
+    }
+    await runTranscription(blob, attachment.mime_type || blob.type, applyProgress);
+  }
+
+  function useSavedVoiceDraft(attachmentId) {
+    const tidied = savedVoiceTranscripts[attachmentId]?.tidiedNote;
+    if (tidied) setEditNote((prev) => appendToNote(prev, tidied));
+  }
+
   // Appends rather than replaces, so the user's own typing is kept
   function useTidiedNote(target, idx) {
     const voiceList = target === "edit" ? editPendingVoiceNotes : pendingVoiceNotes;
@@ -417,6 +442,7 @@ export default function JournalPage() {
     setEditPendingVideos([]);
     setEditPendingVoiceNotes([]);
     setEditAttachError("");
+    setSavedVoiceTranscripts({});
   }
 
   function startEditEntry(entry) {
@@ -495,6 +521,62 @@ export default function JournalPage() {
         setConfirmingAttachmentId((cur) => (cur === attachment.id ? null : cur));
       }, 3000);
     }
+  }
+
+  // Edit-only: transcribe voice notes already saved on this entry, then append the draft to the note
+  function renderSavedVoiceTranscripts(entry) {
+    const voices = transcribableVoiceAttachments(entry.attachments);
+    if (voices.length === 0) return null;
+    return (
+      <div className="saved-voice-transcripts">
+        <p className="transcript-preview-label">Transkrip voice note tersimpan</p>
+        {voices.map((a, i) => {
+          const t = savedVoiceTranscripts[a.id] || {};
+          return (
+            <div className="saved-voice-transcript" key={a.id}>
+              <span className="saved-voice-name">Voice note {i + 1}</span>
+              {!t.transcribing && !t.tidiedNote && !t.transcribeError && (
+                <button type="button" className="transcribe-btn" onClick={() => transcribeSavedVoice(a)}>
+                  <FileText size={13} /> Transkrip & rapikan jadi jurnal
+                </button>
+              )}
+              {t.transcribing && (
+                <div className="transcript-preview streaming">
+                  <p className="transcript-preview-label">Mentranskrip…</p>
+                  {t.tidiedNote ? (
+                    <p className="transcript-preview-text">{t.tidiedNote}<span className="chat-cursor" /></p>
+                  ) : (
+                    <p className="transcript-preview-text muted">{t.transcript}<span className="chat-cursor" /></p>
+                  )}
+                </div>
+              )}
+              {t.transcribeError && (
+                <div className="error-box">
+                  <AlertTriangle size={13} />
+                  <span>
+                    {t.transcribeError}{" "}
+                    <button type="button" className="retry-inline-btn" onClick={() => transcribeSavedVoice(a)}>Coba lagi</button>
+                  </span>
+                </div>
+              )}
+              {!t.transcribing && t.tidiedNote && (
+                <div className="transcript-preview">
+                  <p className="transcript-preview-label">Draf jurnal dari voice note ini:</p>
+                  <p className="transcript-preview-text">{t.tidiedNote}</p>
+                  <details className="transcript-raw">
+                    <summary>Lihat transkrip apa adanya</summary>
+                    <p>{t.transcript || "(tidak ada ucapan yang dikenali)"}</p>
+                  </details>
+                  <button type="button" className="transcribe-use-btn" onClick={() => useSavedVoiceDraft(a.id)}>
+                    Tambahkan ke catatan
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
   }
 
   // Shared by the composer and the edit form so the two can't drift
@@ -769,6 +851,7 @@ export default function JournalPage() {
                       ))}
                     </div>
                   )}
+                  {editingEntryId === e.id && renderSavedVoiceTranscripts(e)}
                 </div>
               );
             })
