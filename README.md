@@ -375,6 +375,9 @@ app/
 components/
   AppNav.js              → topbar/bottom-bar bersama semua halaman dashboard, cuma
                             menampilkan menu milik anggota itu
+  NotifPrompt.js         → modal ajakan menyalakan notifikasi (dirender dari AppNav): Aktifkan /
+                            Nanti saja (3 hari) / Jangan tanya lagi, panduan izin diblokir & iOS
+                            belum di Layar Utama, subscribe ulang diam-diam kalau izin masih ada
   ConfirmButton.js       → tombol hapus dengan konfirmasi inline "[Ya, hapus] [Batal]"
                             (dipakai semua tombol ✕ hapus di seluruh app, ganti native confirm())
   ServiceWorkerRegister.js → daftarkan public/sw.js sekali saat app dimuat (dirender dari
@@ -404,7 +407,9 @@ lib/
   gemini.js              → semua panggilan ke Gemini API: chat, transkrip voice note jurnal,
                             dan kalimat variasi pengingat push (nudge/fakta gizi)
   push.js                → helper client-side: minta izin notifikasi, subscribe/unsubscribe
-                            PushManager
+                            PushManager, resubscribeIfGranted (tanpa dialog izin)
+  notifPrompt.js         → logika murni modal notifikasi: kapan tampil/diam/subscribe ulang,
+                            preferensi per perangkat di localStorage (snooze, neverAsk, optedOut)
   pushSender.js          → wrapper web-push (server-only) -- setup VAPID + kirim notifikasi
   emailSender.js         → wrapper Resend (server-only) -- fallback email kalau SEMUA push
                             milik satu pengguna gagal terkirim (lihat README bagian 7),
