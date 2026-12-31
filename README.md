@@ -378,6 +378,9 @@ components/
   NotifPrompt.js         → modal ajakan menyalakan notifikasi (dirender dari AppNav): Aktifkan /
                             Nanti saja (3 hari) / Jangan tanya lagi, panduan izin diblokir & iOS
                             belum di Layar Utama, subscribe ulang diam-diam kalau izin masih ada
+  VoicePlayer.js         → player voice note jurnal: waveform dari audio asli (di-decode saat
+                            terlihat, di-cache per URL), seek, kecepatan 1x/1.5x/2x, satu yang
+                            berputar di satu waktu
   ConfirmButton.js       → tombol hapus dengan konfirmasi inline "[Ya, hapus] [Batal]"
                             (dipakai semua tombol ✕ hapus di seluruh app, ganti native confirm())
   ServiceWorkerRegister.js → daftarkan public/sw.js sekali saat app dimuat (dirender dari
@@ -404,6 +407,8 @@ lib/
                             hasil pencarian, prompt)
   pregnancy.js           → usia kehamilan/HPL dari HPHT (Naegele's rule), dihitung bukan disimpan
   journal.js             → daftar mood + konstanta lampiran jurnal (limit ukuran/jumlah file)
+  voicePlayer.js         → logika murni VoicePlayer: puncak waveform, format waktu, siklus
+                            kecepatan, posisi seek, durasi (webm sering lapor Infinity)
   gemini.js              → semua panggilan ke Gemini API: chat, transkrip voice note jurnal,
                             dan kalimat variasi pengingat push (nudge/fakta gizi)
   push.js                → helper client-side: minta izin notifikasi, subscribe/unsubscribe
