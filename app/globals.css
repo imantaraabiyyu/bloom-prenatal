@@ -873,3 +873,22 @@ button, input { font-family: inherit; }
   .kick-card { flex-wrap: wrap; }
   .kick-card-cta { margin-left: 60px; }
 }
+
+/* ---------- Notification soft prompt (components/NotifPrompt.js) ---------- */
+.notif-prompt-backdrop {
+  position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center;
+  padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+  background: rgba(10,6,9,0.62); animation: notif-prompt-fade .18s ease;
+}
+.notif-prompt-card { width: 100%; max-width: 400px; background: #1f1422; text-align: center; padding: 26px 22px 18px; animation: notif-prompt-rise .22s ease; }
+.notif-prompt-icon { width: 46px; height: 46px; margin: 0 auto 12px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(224,169,74,0.14); color: var(--accent); }
+.panel h2.notif-prompt-title { justify-content: center; margin: 0 0 10px; }
+.notif-prompt-body { margin: 0; font-size: 13.5px; line-height: 1.6; color: var(--text-dim); }
+.notif-prompt-card .error-box { text-align: left; }
+.notif-prompt-actions { display: flex; flex-direction: column-reverse; gap: 8px; margin-top: 18px; }
+.notif-prompt-actions button { width: 100%; }
+.notif-prompt-never { margin-top: 10px; background: none; border: none; color: var(--text-faint); font-size: 12px; text-decoration: underline; cursor: pointer; padding: 6px; }
+.notif-prompt-never:hover { color: var(--text-dim); }
+@keyframes notif-prompt-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes notif-prompt-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .notif-prompt-backdrop, .notif-prompt-card { animation: none; } }

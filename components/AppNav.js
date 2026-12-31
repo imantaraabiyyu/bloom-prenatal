@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Home, NotebookText, MessageCircle, User, Briefcase } from "lucide-react";
 import { MENU_ITEMS, menuKeyForPath, ROLE_LABEL } from "@/lib/family";
+import NotifPrompt from "@/components/NotifPrompt";
 
 const ICONS = { dashboard: Home, journal: NotebookText, chat: MessageCircle, career: Briefcase, profile: User };
 
@@ -35,6 +36,7 @@ export default function AppNav({ member, onLogout }) {
         })}
       </div>
       <button className="btn-ghost" onClick={onLogout}>Keluar</button>
+      <NotifPrompt ready={!!member && !member.loading} />
     </div>
   );
 }
